@@ -66,7 +66,7 @@ export function parseLocal(text, viewer) {
   // einzelne Strukturen
   let best = 0; const hits = [];
   for (const part of viewer.parts.values()) {
-    if (part.id === "X_SEPTUM") continue;      // nur in der Animation sichtbar
+    if (part.helper || part.capOnly) continue;  // Hilfsobjekte der Animationen
     let s = 0;
     for (const term of searchTerms(part)) s = Math.max(s, scoreTerm(term, n, tokens));
     if (s > 0) hits.push({ part, s });
@@ -90,7 +90,7 @@ let catalogCache = null;
 function catalog(viewer) {
   if (catalogCache) return catalogCache;
   const keys = new Set();
-  for (const p of viewer.parts.values()) keys.add(p.nameKey || baseKey(p.name));
+  for (const p of viewer.parts.values()) if (!p.helper && !p.capOnly) keys.add(p.nameKey || baseKey(p.name));
   catalogCache = [...keys].sort().map((k) => `${k}${NAMES[k] ? ` = ${NAMES[k][0]} / ${NAMES[k][1]}` : ""}`).join("\n");
   return catalogCache;
 }

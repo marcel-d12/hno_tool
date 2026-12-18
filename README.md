@@ -20,11 +20,16 @@ zu kopieren. Alle Pfade sind relativ.
 
 ## Was der Prototyp kann
 
-- **3D-Kopf:** 245 echte anatomische Strukturen (Knochen, Muskeln, Nase, Rachen, Kehlkopf, Auge) aus BodyParts3D, dazu
-  vereinfachte Ergänzungen für Mittel- und Innenohr, Mandeln, Nebenhöhlen und Stimmlippen. Drehen, zoomen, antippen.
+- **3D-Kopf:** 328 echte anatomische Strukturen (Haut, Knochen, Muskeln, Gehirn, Nase, Rachen, Kehlkopf, Auge) aus
+  BodyParts3D, dazu vereinfachte Ergänzungen für Mittel- und Innenohr, Mandeln, Nebenhöhlen, Luftwege und Stimmlippen.
+  Drehen, zoomen, antippen.
+- **Ansichten:** Außen, Durchsicht, Muskeln, Skelett.
+- **Querschnitte:** seitlich, frontal oder von oben, mit Regler frei verschiebbar. Die Schnittflächen sind gefüllt und
+  nach Gewebe gefärbt (Knochen, Muskel, Gehirn, Weichteile), Hohlräume wie Nase, Rachen und Nebenhöhlen bleiben offen.
 - **Freie Eingabe:** „Zeig mir den Kehldeckel“ fliegt zur Struktur, färbt sie ein und blendet den Rest aus.
 - **Eingriffe:** Paukenröhrchen, Mandelentfernung, Nasenscheidewand, Nasennebenhöhlen, Stimmlippenpolyp. Je vier
-  Schritte: Normalzustand, Erkrankung, Eingriff, danach. Ein Satz wie „Der Patient bekommt links ein Paukenröhrchen“
+  Schritte: Normalzustand, Erkrankung, Eingriff, danach. Jeder Schritt läuft im passenden Querschnitt und ist direkt
+  am Modell beschriftet. Ein Satz wie „Der Patient bekommt links ein Paukenröhrchen“
   startet die passende Animation.
 - **Sprachebene:** Umschalter zwischen Patientensprache und Fachsprache (lateinische Nomenklatur).
 - **Sprachen:** Deutsch, Englisch, Arabisch (rechts nach links), Ukrainisch, Russisch.
@@ -45,9 +50,11 @@ keine Patientendaten einzugeben.
 
 ## Grenzen
 
-- Mittel- und Innenohr, Mandeln, Nebenhöhlen, Stimmlippen und die Nasenscheidewand in der Animation sind vereinfacht
+- Mittel- und Innenohr, Mandeln, Nebenhöhlen, Luftwege, Stimmlippen und die Nasenscheidewand sind vereinfacht
   modelliert (in der App als „Vereinfachte Darstellung“ markiert). Lage und Größe folgen der Anatomie, die Form nicht
   im Detail.
+- Die Haut ist im Datensatz nur eine dünne Hülle. Die Weichteilfläche im Querschnitt wird deshalb aus der Hautform
+  berechnet und zeigt Fett, Drüsen und Bindegewebe nicht einzeln.
 - Im Datensatz fehlen Kau- und mimische Muskulatur, Schilddrüse, Ohrspeicheldrüse, Gefäße und Nerven.
 - Die medizinischen Texte sind allgemein gehalten und nicht fachlich geprüft. Vor einem echten Einsatz müssen sie von
   HNO-Fachleuten und die Übersetzungen von Muttersprachlern gegengelesen werden.
@@ -58,13 +65,13 @@ keine Patientendaten einzugeben.
 | Pfad | Inhalt |
 |---|---|
 | `index.html`, `css/app.css` | Oberfläche |
-| `js/viewer.js` | 3D-Ansicht, Sichtbarkeit, Kameraflüge, Anklicken |
-| `js/extras.js` | vereinfachte Ergänzungen (Ohr, Mandeln, Nebenhöhlen, Stimmlippen) |
+| `js/viewer.js` | 3D-Ansicht, Materialien, Querschnitte mit gefüllten Schnittflächen, Beschriftungen, Kameraflüge |
+| `js/extras.js` | vereinfachte Ergänzungen (Ohr, Mandeln, Nebenhöhlen, Luftwege, Stimmlippen) |
 | `js/procedures.js`, `js/texts.js` | Animationen der fünf Eingriffe und ihre Texte |
-| `js/names.js`, `js/i18n.js` | Strukturnamen und Oberflächentexte in fünf Sprachen |
+| `js/names.js`, `js/labels.js`, `js/i18n.js` | Strukturnamen, Beschriftungen der Animationen und Oberflächentexte in fünf Sprachen |
 | `js/intent.js`, `js/claude.js`, `js/config.js` | Freitext-Erkennung, Claude-Anbindung, Einstellungen |
 | `js/tts.js` | Vorlesen |
-| `models/` | Kopfmodell (3,8 MB), erzeugt mit `scripts/build-head.mjs` |
+| `models/` | Kopfmodell (5,8 MB), erzeugt mit `scripts/build-head.mjs` |
 | `proxy/` | Cloudflare Worker und Anleitung |
 | `vendor/` | three.js und Anthropic-SDK (jeweils MIT-Lizenz) |
 

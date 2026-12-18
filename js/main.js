@@ -1,9 +1,11 @@
 // Oberfläche: verbindet 3D-Ansicht, Eingriffe, Freitext, Sprachen und Vorlesen.
+import * as THREE from "three";
 import { Viewer, GROUPS } from "./viewer.js";
 import { addExtras, EXTRA_SETS } from "./extras.js";
 import { Player, PROCEDURES } from "./procedures.js";
 import { PROC_TEXT } from "./texts.js";
 import { displayName, groupLabel } from "./names.js";
+import { labelText } from "./labels.js";
 import { LANGS, t } from "./i18n.js";
 import { tts } from "./tts.js";
 import { parseLocal, askClaude, explainPart, aiAvailable } from "./intent.js";
@@ -29,13 +31,17 @@ const state = {
   level: pref.get("level", "patient"),
   card: null,          // { kind: "part"|"parts"|"proc"|"text", ... }
   busy: null,          // AbortController der laufenden KI-Anfrage
+  view: "outside",     // outside | xray | muscles | skeleton
+  cut: "off",          // off | side | front | top
+  cutPos: 0.5,         // Lage des Schnitts, 0 bis 1
+  labelSpec: [],       // Beschriftungen des laufenden Schritts
 };
 tts.muted = pref.get("mute", "0") === "1";
 
 readAccessFromHash();
-const viewer = new Viewer($("view"));
+const viewer = new Viewer($("view"), $("labels"));
 const player = new Player(viewer);
-window.__hno = { viewer, player, state };   // für Tests und zum Ausprobieren in der Konsole
+window.__hno = { viewer, player, state, mute: () => { tts.muted = true; } };   // für Tests und zum Ausprobieren in der Konsole
 
 // ---- Sprache und feste Texte ----------------------------------------------
 function applyLang() {
@@ -45,7 +51,7 @@ function applyLang() {
   document.title = t("title", L); $("title").textContent = t("title", L);
   $("prompt").placeholder = t("placeholder", L); $("prompt").setAttribute("aria-label", t("hint", L));
   $("send").textContent = t("send", L);
-  $("h-proc").textContent = t("procedures", L); $("h-layers").textContent = t("layers", L);
+  $("h-proc").textContent = t("procedures", L); $("h-view").textContent = t("view", L); $("h-cut").textContent = t("cut", L); $("cutpos").setAttribute("aria-label", t("cutPos", L));
   $("level").children[0].textContent = t("patient", L); $("level").children[1].textContent = t("medical", L);
   for (const b of $("level").children) b.classList.toggle("on", b.dataset.level === state.level);
   $("mute").innerHTML = tts.muted ? ICON.muted : ICON.sound; $("mute").title = t(tts.muted ? "unmute" : "mute", L); $("mute").setAttribute("aria-label", $("mute").title); $("mute").setAttribute("aria-pressed", String(tts.muted));
@@ -58,7 +64,43 @@ function applyLang() {
   $("loader-text").textContent = t("loading", L);
   $("ai").textContent = t(aiAvailable() ? "aiOn" : "aiOff", L); $("ai").classList.toggle("on", aiAvailable());
   $("lang").setAttribute("aria-label", info.label);
-  renderChips(); renderCard();
+  renderChips(); renderCard(); renderLabels();
+}
+
+// ---- Ansichten und freier Querschnitt -------------------------------------
+const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
+const VIEWS = {
+  outside: { off: [] },
+  xray: { off: [], xray: true },
+  muscles: { off: ["skin"] },
+  skeleton: { off: ["skin", "muscle", "brain", "eye", "ear"] },
+};
+// n zeigt in die Hälfte, die stehen bleibt; a..b = Bereich des Reglers entlang der Achse
+const CUTS = {
+  side: { n: V3(-1, 0, 0), axis: "x", a: 0.07, b: -0.07, dir: V3(1, 0.08, 0.3) },
+  front: { n: V3(0, 0, -1), axis: "z", a: 0.1, b: -0.07, dir: V3(0.22, 0.1, 1) },
+  top: { n: V3(0, -1, 0), axis: "y", a: 1.7, b: 1.465, dir: V3(0.15, 1, 0.75) },
+};
+function applyView() {
+  if (player.active) return;
+  const v = VIEWS[state.view];
+  for (const g of GROUPS) viewer.layer[g] = !v.off.includes(g);
+  viewer.xray = !!v.xray;
+  const c = CUTS[state.cut];
+  if (c) { const p = viewer.center.clone(); p[c.axis] = c.a + (c.b - c.a) * state.cutPos; viewer.setSection(c.n, p); }
+  else viewer.setSection(null);
+  viewer.apply();
+}
+function setCut(id) {
+  state.cut = id; state.cutPos = id === "top" ? 0.62 : 0.48; $("cutpos").value = Math.round(state.cutPos * 1000);
+  stopPlayer(); viewer.setFocus(null); state.card = null; renderCard();
+  applyView(); renderChips();
+  const c = CUTS[id];
+  if (c) viewer.flyTo({ target: viewer.center.clone(), dir: c.dir, distance: viewer._fitDistance(0.2) }); else viewer.home();
+}
+function stopPlayer() { player.stop(true); state.labelSpec = []; renderLabels(); applyView(); }
+function renderLabels() {
+  viewer.setLabels(state.labelSpec.map((l) => ({ ...l, text: labelText(l.key, state.lang, state.level) })));
 }
 
 function renderChips() {
@@ -71,21 +113,37 @@ function renderChips() {
     return b;
   }));
   const mk = (label, on, fn) => { const b = document.createElement("button"); b.type = "button"; b.textContent = label; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); b.onclick = fn; return b; };
-  const extras = [["xEar", [...EXTRA_SETS.ear("L"), ...EXTRA_SETS.ear("R")]], ["xTonsils", EXTRA_SETS.tonsils], ["xSinuses", EXTRA_SETS.sinuses]];
-  $("layers").replaceChildren(
-    ...GROUPS.map((g) => mk(groupLabel(g, L), viewer.layer[g], () => { viewer.setLayer(g, !viewer.layer[g]); renderChips(); })),
-    ...extras.map(([key, ids]) => mk(t(key, L), viewer.extraOn.has(ids[0]), () => { viewer.setExtras(ids, !viewer.extraOn.has(ids[0])); renderChips(); })),
-  );
+  const free = !player.active;
+  $("views").replaceChildren(...[["outside", "vOutside"], ["xray", "vXray"], ["muscles", "vMuscles"], ["skeleton", "vSkeleton"]].map(([id, key]) =>
+    mk(t(key, L), free && state.view === id, () => { state.view = id; stopPlayer(); state.card && state.card.kind === "proc" && (state.card = null); renderCard(); applyView(); renderChips(); })));
+  $("cuts").replaceChildren(...[["off", "cOff"], ["side", "cSide"], ["front", "cFront"], ["top", "cTop"]].map(([id, key]) =>
+    mk(t(key, L), free && state.cut === id, () => setCut(id))));
+  $("cutpos").hidden = !free || state.cut === "off";
 }
 
 // ---- Karte ----------------------------------------------------------------
 function setStatus(text, busy = false) { $("status").textContent = text || ""; $("status").classList.toggle("busy", busy); }
 
+// Modell in die freie Fläche zwischen Bedienfeld und Karte rücken
+function layoutStage() {
+  const W = window.innerWidth, H = window.innerHeight;
+  viewer.labelAvoid = [$("panel"), $("card")].filter((el) => !el.hidden).map((el) => el.getBoundingClientRect()).filter((r) => r.width);
+  if (window.matchMedia("(max-width: 860px)").matches) { viewer.viewAspect = null; viewer.setShift(0, $("card").hidden ? 0.06 : 0.2); return; }
+  let lo = 0, hi = W;
+  for (const el of [$("panel"), $("card")]) {
+    if (el.hidden) continue;
+    const r = el.getBoundingClientRect();
+    if (!r.width) continue;
+    if ((r.left + r.right) / 2 < W / 2) lo = Math.max(lo, r.right); else hi = Math.min(hi, r.left);
+  }
+  viewer.viewAspect = (hi - lo) / H;
+  viewer.setShift(((lo + hi) / 2 - W / 2) / W, 0);
+}
+
 function renderCard() {
   const c = state.card, L = state.lang, el = $("card");
   el.hidden = !c;
-  const narrow = window.matchMedia("(max-width: 860px)").matches;
-  viewer.setShift(narrow ? 0 : 0.1, narrow ? (c ? 0.2 : 0.06) : 0);
+  layoutStage();
   if (!c) return;
   $("stepper").hidden = c.kind !== "proc";
   const actions = [];
@@ -116,12 +174,13 @@ function renderCard() {
     $("card-kicker").textContent = c.label || ""; $("card-title").textContent = c.title || ""; $("card-sub").textContent = ""; $("card-text").textContent = c.text || "";
   }
   $("card-actions").replaceChildren(...actions.map(([label, fn, cls]) => { const b = document.createElement("button"); b.type = "button"; b.textContent = label; if (cls) b.className = cls; b.onclick = fn; return b; }));
+  layoutStage();     // Karte hat jetzt ihre endgültige Höhe
 }
 
 function clearAll({ keepCamera = false } = {}) {
   tts.cancelPending();
   if (state.busy) { state.busy.abort(); state.busy = null; }
-  player.stop(true);
+  stopPlayer();
   viewer.setFocus(null);
   state.card = null; setStatus(""); renderCard(); renderChips();
   if (!keepCamera) viewer.home();
@@ -130,7 +189,8 @@ function clearAll({ keepCamera = false } = {}) {
 // ---- Strukturen -----------------------------------------------------------
 function selectParts(ids, { isolate = true, fly = true, text = "", label = "", title = "" } = {}) {
   tts.cancelPending();
-  player.stop(true);
+  if (fly) state.cut = "off";          // gesuchte Strukturen könnten sonst im weggeschnittenen Teil liegen
+  stopPlayer();
   viewer.setFocus(ids, isolate);
   if (fly) viewer.flyToParts(ids, { zoom: ids.length > 3 ? 1.25 : 1.7 });
   state.card = { kind: ids.length > 1 ? "parts" : "part", ids, text, label, title };
@@ -142,6 +202,17 @@ function selectParts(ids, { isolate = true, fly = true, text = "", label = "", t
 function showRegion(region, side) {
   const L = state.lang;
   let ids = [], title = "";
+  if (region === "sinuses") {
+    // am verständlichsten im Frontalschnitt
+    const z = 0.05, c = CUTS.front;
+    tts.cancelPending();
+    state.cut = "front"; state.cutPos = (z - c.a) / (c.b - c.a); $("cutpos").value = Math.round(state.cutPos * 1000);
+    stopPlayer(); viewer.setFocus(null);
+    viewer.flyTo({ target: V3(0, 1.585, z), dir: V3(0.1, 0.1, 1), distance: 0.3 * viewer.narrowFactor() });
+    state.card = { kind: "text", title: t("xSinuses", L), label: t("cut", L), text: "" };
+    renderCard(); renderChips(); tts.speak(state.card.title, L);
+    return true;
+  }
   if (region === "ear") { const S = side || "R"; ids = EXTRA_SETS.ear(S); title = t("xEar", L) + ` (${t(S === "L" ? "left" : "right", L)})`; }
   else if (region === "sinuses") { ids = EXTRA_SETS.sinuses; title = t("xSinuses", L); }
   else if (region === "tonsils") { ids = EXTRA_SETS.tonsils; title = t("xTonsils", L); }
@@ -171,11 +242,17 @@ function playProcedure(id, side) {
   tts.cancelPending();
   viewer.setFocus(null);
   setStatus("");
+  // Eingriffe bringen ihre eigene Ansicht und ihren eigenen Schnitt mit
+  player.stop(true);
+  $("card").hidden = false; layoutStage();      // Platz der Karte schon für den ersten Kameraflug einrechnen
+  for (const g of GROUPS) viewer.layer[g] = true;
+  viewer.xray = false;
   player.start(id, side || "R");
 }
 
+player.onLabels = (spec) => { state.labelSpec = spec || []; renderLabels(); };
 player.onStep = (proc, step, side) => {
-  if (!proc) { state.card = null; renderCard(); renderChips(); return; }
+  if (!proc) { state.card = null; applyView(); renderCard(); renderChips(); return; }
   state.card = { kind: "proc", proc, step, side };
   renderCard(); renderChips();
   speakStep();
@@ -188,7 +265,7 @@ function speakStep() {
   tts.speak(text, state.lang, () => {
     // automatisch weiter, sobald auch die Animation fertig ist
     const wait = () => {
-      if (state.card !== c || !player.active) return;
+      if (state.card !== c || !player.active || tts.muted) return;     // ohne Ton bestimmt die Ärztin das Tempo
       if (player.t < 1) return setTimeout(wait, 300);
       if (c.step < 3) setTimeout(() => { if (state.card === c) player.go(c.step + 1); }, 900);
     };
@@ -222,7 +299,7 @@ async function handlePrompt(text) {
     if (r.action === "procedure" && r.procedure) playProcedure(r.procedure, r.side);
     else if (r.ids.length) selectParts(r.ids, { text: r.explanation });
     else if (r.region && showRegion(r.region, r.side)) { state.card.text = r.explanation; renderCard(); tts.speak(r.explanation, state.lang); }
-    else if (r.explanation) { tts.cancelPending(); player.stop(true); viewer.setFocus(null); state.card = { kind: "text", title: "", text: r.explanation }; renderCard(); tts.speak(r.explanation, state.lang); }
+    else if (r.explanation) { tts.cancelPending(); stopPlayer(); viewer.setFocus(null); state.card = { kind: "text", title: "", text: r.explanation }; renderCard(); tts.speak(r.explanation, state.lang); }
     else setStatus(t("notFound", state.lang));
   } catch (e) {
     if (ctl.signal.aborted) return;
@@ -240,7 +317,8 @@ $("lang").value = state.lang;
 $("lang").onchange = () => { state.lang = $("lang").value; pref.set("lang", state.lang); applyLang(); if (state.card && state.card.kind === "proc") speakStep(); else tts.cancelPending(); };
 for (const b of $("level").children) b.onclick = () => { state.level = b.dataset.level; pref.set("level", state.level); applyLang(); if (state.card && state.card.kind === "proc") speakStep(); };
 $("mute").onclick = () => { tts.muted = !tts.muted; pref.set("mute", tts.muted ? "1" : "0"); if (tts.muted) tts.stop(); applyLang(); if (!tts.muted && state.card && state.card.kind === "proc") speakStep(); };
-$("reset").onclick = () => { for (const g of GROUPS) viewer.layer[g] = true; viewer.extraOn.clear(); clearAll(); };
+$("reset").onclick = () => { state.view = "outside"; state.cut = "off"; viewer.extraOn.clear(); clearAll(); };
+$("cutpos").oninput = () => { state.cutPos = $("cutpos").value / 1000; applyView(); };
 $("close").onclick = () => clearAll({ keepCamera: !player.active });
 $("prev").onclick = () => player.go(player.step - 1);
 $("next").onclick = () => { if (player.step === 3) clearAll(); else player.go(player.step + 1); };

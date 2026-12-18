@@ -14,7 +14,7 @@ Die Netze stammen aus der bereits vereinfachten Fassung des Projekts
 [human-atlas](https://github.com/ashemag/human-atlas) (Achsen und Einheiten umgerechnet, Geometrie vereinfacht).
 
 Änderungen für dieses Projekt (`scripts/build-head.mjs`): Auswahl der Strukturen von Kopf und Hals, Schnitt am
-Halsansatz, Entfernen doppelter Netze, Quantisierung der Koordinaten auf 16 Bit, Normalen werden im Browser neu
+Halsansatz mit geschlossenen Schnittkanten, berechneter Weichteilkörper aus der Hautform, Entfernen doppelter Netze, Quantisierung der Koordinaten auf 16 Bit, Normalen werden im Browser neu
 berechnet, eigene Gruppierung und Farben. BodyParts3D zeigt einen erwachsenen männlichen Referenzkörper und bildet
 nicht jede Struktur oder Variante ab.
 

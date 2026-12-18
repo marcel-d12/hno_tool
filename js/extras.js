@@ -1,13 +1,36 @@
-// Schematische Ergänzungen: Strukturen, die im BodyParts3D-Datensatz fehlen (Mittel- und Innenohr,
-// Mandeln, Nebenhöhlen, Stimmlippen). Lage und Größe folgen der Anatomie, die Form ist vereinfacht.
+// Schematische Ergänzungen: Strukturen und Hohlräume, die im BodyParts3D-Datensatz fehlen (Luftwege, Mittel- und
+// Innenohr, Mandeln, Nebenhöhlen, Stimmlippen). Lage und Größe folgen der Anatomie, die Form ist vereinfacht.
+// Hohlräume (lumen) erscheinen im Schnitt als Öffnung mit sichtbarer Innenwand.
 import * as THREE from "three";
+
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+
+// Außenseite nach außen drehen (positives Volumen), damit Innenwände und Schnittflächen stimmen
+export function orient(geo) {
+  const g = geo.index ? geo : geo;
+  const p = g.attributes.position, ix = g.index;
+  const n = ix ? ix.count : p.count;
+  let vol = 0; const a = V(0, 0, 0), b = V(0, 0, 0), c = V(0, 0, 0), o = V(0, 0, 0);
+  g.computeBoundingBox(); g.boundingBox.getCenter(o);
+  for (let i = 0; i < n; i += 3) {
+    const [i0, i1, i2] = ix ? [ix.getX(i), ix.getX(i + 1), ix.getX(i + 2)] : [i, i + 1, i + 2];
+    a.fromBufferAttribute(p, i0).sub(o); b.fromBufferAttribute(p, i1).sub(o); c.fromBufferAttribute(p, i2).sub(o);
+    vol += a.dot(b.cross(c));
+  }
+  if (vol < 0) {
+    if (ix) { for (let i = 0; i < n; i += 3) { const t = ix.getX(i + 1); ix.setX(i + 1, ix.getX(i + 2)); ix.setX(i + 2, t); } ix.needsUpdate = true; }
+    else { const arr = p.array; for (let i = 0; i < n; i += 3) for (let k = 0; k < 3; k++) { const t = arr[(i + 1) * 3 + k]; arr[(i + 1) * 3 + k] = arr[(i + 2) * 3 + k]; arr[(i + 2) * 3 + k] = t; } p.needsUpdate = true; }
+  }
+  g.computeVertexNormals(); g.computeBoundingBox(); g.computeBoundingSphere();
+  return g;
+}
 
 // mehrere Geometrien zu einer zusammenfügen (ohne Index)
 export function merge(geos) {
   const pos = [], nor = [];
   for (const g0 of geos) {
+    orient(g0);                                     // glatte Normalen am indizierten Netz
     const g = g0.index ? g0.toNonIndexed() : g0;
-    if (!g.attributes.normal) g.computeVertexNormals();
     pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array);
   }
   const out = new THREE.BufferGeometry();
@@ -16,123 +39,234 @@ export function merge(geos) {
   out.computeBoundingBox(); out.computeBoundingSphere();
   return out;
 }
-const V = (x, y, z) => new THREE.Vector3(x, y, z);
-const at = (geo, p, rot, scale) => {
-  const m = new THREE.Matrix4().compose(p, rot || new THREE.Quaternion(), scale || V(1, 1, 1));
-  return geo.applyMatrix4(m);
-};
+const at = (geo, p, rot, scale) => geo.applyMatrix4(new THREE.Matrix4().compose(p, rot || new THREE.Quaternion(), scale || V(1, 1, 1)));
 const quatY = (dir) => new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), dir.clone().normalize());
 const stick = (a, b, r) => at(new THREE.CapsuleGeometry(r, a.distanceTo(b), 4, 10), a.clone().add(b).multiplyScalar(0.5), quatY(b.clone().sub(a)));
-const blob = (c, rx, ry, rz, lumps = 0) => {
-  const g = new THREE.SphereGeometry(1, 28, 20);
+// Ellipsoid mit leichten Buckeln; basis = drei Achsen (Spalten), sonst Weltachsen
+export function blob(c, rx, ry, rz, lumps = 0, basis = null, seg = 30) {
+  const g = new THREE.SphereGeometry(1, seg, Math.round(seg * 0.7));
   const p = g.attributes.position;
   for (let i = 0; i < p.count; i++) {
     const v = V(p.getX(i), p.getY(i), p.getZ(i));
     const k = 1 + lumps * (Math.sin(v.x * 7 + v.y * 5) * Math.cos(v.z * 6 + v.y * 3));
-    p.setXYZ(i, v.x * k, v.y * k, v.z * k);
+    v.multiplyScalar(k).multiply(V(rx, ry, rz));
+    if (basis) v.copy(basis[0].clone().multiplyScalar(v.x).addScaledVector(basis[1], v.y).addScaledVector(basis[2], v.z));
+    p.setXYZ(i, v.x + c.x, v.y + c.y, v.z + c.z);
   }
-  g.computeVertexNormals();
-  return at(g, c, null, V(rx, ry, rz));
-};
+  return orient(g);
+}
 
-// Ankerpunkte (Meter, Kopf-Koordinaten des Modells). s = +1 linke Seite des Patienten, -1 rechte.
+// Schlauch mit wechselndem Querschnitt entlang einer Mittellinie.
+// st: [{ c, h, w, taper }] ; w = halbe Breite entlang wAxis, h = halbe Höhe quer dazu, taper = oben schmaler (0..1)
+export function sweep(st, wAxis, { rings = 64, seg = 28, pow = 2.5 } = {}) {
+  const curve = new THREE.CatmullRomCurve3(st.map((s) => s.c), false, "centripetal");
+  const n = st.length - 1, pos = [], idx = [];
+  const sp = (v) => Math.sign(v) * Math.abs(v) ** (2 / pow);
+  for (let r = 0; r <= rings; r++) {
+    const t = r / rings, f = t * n, k = Math.min(n - 1, Math.floor(f)), u = f - k, sm = u * u * (3 - 2 * u);
+    const L = (key) => (st[k][key] || 0) + ((st[k + 1][key] || 0) - (st[k][key] || 0)) * sm;
+    const c = curve.getPoint(t), tan = curve.getTangent(t);
+    const hA = new THREE.Vector3().crossVectors(wAxis, tan).normalize();
+    const wA = new THREE.Vector3().crossVectors(tan, hA).normalize();
+    const h = L("h"), w = L("w"), taper = L("taper");
+    for (let s = 0; s < seg; s++) {
+      const a = (s / seg) * Math.PI * 2, sy = sp(Math.sin(a)), cx = sp(Math.cos(a));
+      const q = c.clone().addScaledVector(wA, cx * w * (1 - taper * (1 + sy) / 2)).addScaledVector(hA, sy * h);
+      pos.push(q.x, q.y, q.z);
+    }
+  }
+  for (let r = 0; r < rings; r++) for (let s = 0; s < seg; s++) {
+    const a = r * seg + s, b = r * seg + (s + 1) % seg, c = a + seg, d = b + seg;
+    idx.push(a, b, c, b, d, c);
+  }
+  const e0 = pos.length / 3; pos.push(...curve.getPoint(0).toArray());
+  const e1 = e0 + 1; pos.push(...curve.getPoint(1).toArray());
+  for (let s = 0; s < seg; s++) { idx.push(e0, (s + 1) % seg, s); idx.push(e1, rings * seg + s, rings * seg + (s + 1) % seg); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  return orient(g);
+}
+
+// ---- Ankerpunkte (Meter, Kopf-Koordinaten des Modells). s = +1 linke Seite des Patienten, -1 rechte. ----------
+// Ohr: alle Teile liegen in einer senkrechten Ebene, die dem Gehörgang und der Ohrtrompete folgt (rund 20° zur Stirnebene)
+export function earFrame(s) {
+  const A = V(s * 0.071, 0, -0.010), d = V(-s * 0.937, 0, 0.349), nrm = V(s * 0.349, 0, 0.937), up = V(0, 1, 0);
+  const P = (u, y, off = 0) => A.clone().addScaledVector(d, u).addScaledVector(nrm, off).setY(y);
+  return { A, d, nrm, up, P, basis: [d, up, nrm] };
+}
+export const EAR = { drumU: 0.0267, drumY: 1.581 };
 export const ANCHOR = {
-  eardrum: (s) => V(s * 0.046, 1.581, -0.004),
-  tonsil: (s) => V(s * 0.0165, 1.5385, 0.011),
-  adenoid: V(0, 1.574, 0.004),
-  maxSinus: (s) => V(s * 0.027, 1.578, 0.052),
-  maxOstium: (s) => V(s * 0.0175, 1.5885, 0.049),
-  frontalSinus: (s) => V(s * 0.011, 1.623, 0.068),
-  sphenoidSinus: (s) => V(s * 0.008, 1.597, 0.022),
+  eardrum: (s) => earFrame(s).P(EAR.drumU, EAR.drumY),
+  tonsil: (s) => V(s * 0.0158, 1.5385, 0.011),
+  adenoid: V(0, 1.5725, 0.006),
+  maxSinus: (s) => V(s * 0.029, 1.5722, 0.050),
+  maxOstium: (s) => V(s * 0.0165, 1.5852, 0.050),
+  frontalSinus: (s) => V(s * 0.009, 1.619, 0.071),
+  sphenoidSinus: (s) => V(s * 0.0075, 1.590, 0.040),
+  ethmoid: (s) => V(s * 0.0105, 1.598, 0.050),
   glottis: V(0, 1.4828, 0.0145),          // vordere Kommissur
   jawAxis: V(0, 1.578, -0.004),           // Drehachse des Kiefergelenks (quer)
+  tubeMouth: (s) => V(s * 0.012, 1.5655, 0.012),
 };
 
+// Luftweg von den Nasenlöchern bis zur Luftröhre (Mittellinie in der Körpermitte)
+const X = V(1, 0, 0);
+const AIRWAY = [
+  [0.0985, 1.5605, 0.0035, 0.0115, 0], [0.092, 1.5675, 0.0065, 0.0115, 0.2], [0.080, 1.5745, 0.0135, 0.013, 0.5], [0.062, 1.5755, 0.0155, 0.0146, 0.5],
+  [0.044, 1.5705, 0.0105, 0.0142, 0.4], [0.028, 1.567, 0.009, 0.0125, 0.2], [0.013, 1.563, 0.0105, 0.012, 0], [0.0045, 1.551, 0.0092, 0.013, 0],
+  [0.004, 1.535, 0.009, 0.015, 0], [0.004, 1.516, 0.0082, 0.014, 0], [0.0035, 1.501, 0.007, 0.011, 0], [0.006, 1.491, 0.0075, 0.0085, 0],
+  [0.0065, 1.4828, 0.0082, 0.0056, 0], [0.0045, 1.474, 0.007, 0.007, 0], [0.003, 1.463, 0.0075, 0.008, 0], [0.0025, 1.4535, 0.0075, 0.008, 0],
+].map(([z, y, h, w, taper]) => ({ c: V(0, y, z), h, w, taper }));
+// Mundhöhle: open = 0 Ruhelage (schmaler Spalt über der Zunge) … 1 Zunge heruntergedrückt
+export function oralGeometry(open = 0) {
+  const st = [[0.086, 1.5435, 1.5395, 0.012, 0.003], [0.074, 1.5515, 1.5455, 0.017, 0.011], [0.056, 1.553, 1.546, 0.0195, 0.016], [0.038, 1.553, 1.546, 0.0195, 0.0165], [0.022, 1.552, 1.543, 0.0175, 0.014], [0.008, 1.549, 1.537, 0.014, 0.008]]
+    .map(([z, roof, floor, w, drop]) => { const f = floor - drop * open; return { c: V(0, (roof + f) / 2, z), h: (roof - f) / 2, w, taper: 0 }; });
+  return sweep(st, X, { rings: 30, seg: 26, pow: 2.8 });
+}
+
+// Nasenscheidewand als Platte; bend (Meter) wölbt sie zur linken Seite des Patienten
 export function septumGeometry(bend) {
-  // Platte in der Mittelebene; bend (Meter) wölbt sie zur linken Seite des Patienten
-  const g = new THREE.PlaneGeometry(1, 1, 30, 18);
-  const p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const u = p.getX(i) + 0.5, v = p.getY(i) + 0.5;         // 0..1
-    const front = 0.4 + 0.6 * Math.sin(Math.min(1, v * 1.25) * Math.PI * 0.5); // vorn unten zur Nasenspitze
-    const z = 0.014 + u * (0.050 + 0.040 * (1 - Math.abs(v - 0.35)) * front);
-    const y = 1.556 + v * 0.041;
-    const x = bend * Math.exp(-(((z - 0.058) / 0.019) ** 2 + ((y - 1.572) / 0.011) ** 2));
-    p.setXYZ(i, x, y, z);
+  const nu = 30, nv = 18, th = 0.0013, pos = [], idx = [];
+  const mid = (u, v) => {
+    const zf = 0.0945 - 0.024 * v ** 1.6;
+    const z = 0.0265 + u * (zf - 0.0265), y = 1.5578 + v * 0.0375;
+    const x = bend * Math.exp(-(((z - 0.052) / 0.02) ** 2 + ((y - 1.5715) / 0.0085) ** 2)) - bend * 0.28 * Math.exp(-(((z - 0.052) / 0.022) ** 2 + ((y - 1.586) / 0.006) ** 2));
+    return [x, y, z];
+  };
+  for (const sgn of [1, -1]) for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { const [x, y, z] = mid(i / nu, j / nv); pos.push(x + sgn * th, y, z); }
+  const N = (nu + 1) * (nv + 1), id = (l, i, j) => l * N + j * (nu + 1) + i;
+  for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) {
+    idx.push(id(0, i, j), id(0, i + 1, j), id(0, i, j + 1), id(0, i + 1, j), id(0, i + 1, j + 1), id(0, i, j + 1));
+    idx.push(id(1, i, j), id(1, i, j + 1), id(1, i + 1, j), id(1, i + 1, j), id(1, i, j + 1), id(1, i + 1, j + 1));
   }
+  const rim = [];
+  for (let i = 0; i < nu; i++) rim.push([i, 0]); for (let j = 0; j < nv; j++) rim.push([nu, j]);
+  for (let i = nu; i > 0; i--) rim.push([i, nv]); for (let j = nv; j > 0; j--) rim.push([0, j]);
+  for (let k = 0; k < rim.length; k++) {
+    const [i0, j0] = rim[k], [i1, j1] = rim[(k + 1) % rim.length];
+    idx.push(id(0, i0, j0), id(1, i0, j0), id(0, i1, j1), id(0, i1, j1), id(1, i0, j0), id(1, i1, j1));
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+  return orient(g);
+}
+
+// Stimmlippe: Keil von der vorderen Kommissur nach hinten, Drehpunkt vorn
+function vocalFoldGeometry(s) {
+  const sh = new THREE.Shape();
+  sh.moveTo(0, 0); sh.lineTo(s * 0.0003, -0.0146); sh.lineTo(s * 0.0082, -0.0140); sh.lineTo(s * 0.0036, -0.0014); sh.closePath();
+  const g = new THREE.ExtrudeGeometry(sh, { depth: 0.0034, bevelEnabled: true, bevelThickness: 0.0007, bevelSize: 0.0005, bevelSegments: 4 });
+  g.rotateX(Math.PI / 2);       // Form liegt jetzt in der x-z-Ebene, Dicke nach unten
+  return orient(g.toNonIndexed());
+}
+
+// Abflussweg der Kieferhöhle in den mittleren Nasengang; k weitet ihn (nach der Operation)
+export function ostiumGeometry(s, k = 1) {
+  const r = 0.00135 * k;
+  const st = [[0.0245, 1.5795], [0.0205, 1.5832], [0.0165, 1.5852], [0.0125, 1.5858], [0.0092, 1.5842]].map(([x, y]) => ({ c: V(s * x, y, 0.050), h: r, w: r * 1.5 }));
+  return sweep(st, V(0, 0, 1), { rings: 24, seg: 16, pow: 2 });
+}
+// Kieferhöhle mit Sekretspiegel: Form der Höhle, oben bei "level" (0..1) flach abgeschnitten
+export function sinusFill(s, level) {
+  const c = ANCHOR.maxSinus(s), g = blob(c, 0.0100, 0.0113, 0.0132, 0.04);
+  const p = g.attributes.position, top = c.y - 0.0113 + 0.0226 * level;
+  for (let i = 0; i < p.count; i++) if (p.getY(i) > top) p.setY(i, top);
   g.computeVertexNormals(); g.computeBoundingBox(); g.computeBoundingSphere();
   return g;
 }
-
-function vocalFoldGeometry(s) {
-  const sh = new THREE.Shape();
-  sh.moveTo(0, 0); sh.lineTo(s * 0.0004, -0.0142); sh.lineTo(s * 0.0078, -0.0136); sh.lineTo(s * 0.0034, -0.0016); sh.closePath();
-  const g = new THREE.ExtrudeGeometry(sh, { depth: 0.0026, bevelEnabled: true, bevelThickness: 0.0005, bevelSize: 0.0004, bevelSegments: 3 });
-  g.rotateX(Math.PI / 2);       // Form liegt jetzt in der x-z-Ebene, Dicke nach unten
-  g.computeVertexNormals(); g.computeBoundingBox(); g.computeBoundingSphere();
+// Paukenhöhle (Form für Hohlraum und Erguss); level < 1 schneidet oben flach ab
+export function tympanumGeometry(s, level = 1, shrink = 0) {
+  const F = earFrame(s), c = F.P(EAR.drumU + 0.0040, 1.5822);
+  const g = blob(c, 0.0037 - shrink, 0.0078 - shrink, 0.0052 - shrink, 0.03, F.basis);
+  if (level < 1) {
+    const p = g.attributes.position, top = c.y - 0.0078 + 0.0156 * level;
+    for (let i = 0; i < p.count; i++) if (p.getY(i) > top) p.setY(i, top);
+    g.computeVertexNormals(); g.computeBoundingBox(); g.computeBoundingSphere();
+  }
   return g;
 }
 
 export function addExtras(viewer) {
-  const add = (id, key, group, geometry, color, opts = {}) => {
-    const part = viewer.addPart({ id, name: key, group, geometry, color, extra: true });
-    part.nameKey = key; part.side = opts.side || ""; part.alpha = opts.alpha ?? 1;
-    if (opts.position) part.mesh.position.copy(opts.position);
+  const add = (id, key, group, geometry, tissue, o = {}) => {
+    const part = viewer.addPart({ id, name: key, group, geometry, tissue, extra: true, lumen: !!o.lumen, alpha: o.alpha ?? 1, noClip: !!o.noClip });
+    part.nameKey = key; part.side = o.side || ""; part.auto = o.auto !== false;
+    if (o.position) part.mesh.position.copy(o.position);
     return part;
   };
+  // Luftwege
+  add("X_AIRWAY", "x airway", "nose", sweep(AIRWAY, X, { rings: 110, seg: 30 }), "wall", { lumen: true });
+  add("X_ORAL", "x oral cavity", "throat", oralGeometry(0), "wall", { lumen: true });
+  add("X_SEPTUM", "x nasal septum", "nose", septumGeometry(0), "septum");
+  add("X_UVULA", "x uvula", "throat", merge([blob(V(0, 1.5455, 0.012), 0.0042, 0.003, 0.005), blob(V(0, 1.5405, 0.0108), 0.0024, 0.0048, 0.0025)]), "mucosa");
+  add("X_ADENOID", "x adenoid", "throat", blob(ANCHOR.adenoid, 0.0085, 0.0042, 0.0062, 0.09), "tonsil");
+
   for (const s of [1, -1]) {
-    const S = s > 0 ? "L" : "R";
-    const E = ANCHOR.eardrum(s);
-    const med = V(-s, 0, 0);                       // nach innen
-    const P = (m, up, fwd) => E.clone().add(V(-s * m, up, fwd));
-    // Gehörgang
-    const canal = new THREE.CatmullRomCurve3([V(s * 0.071, 1.5792, -0.0065), V(s * 0.061, 1.5822, -0.003), V(s * 0.053, 1.5816, -0.0045), E.clone().add(V(s * 0.0004, 0, 0))]);
-    add("X_CANAL_" + S, "x ear canal", "ear", new THREE.TubeGeometry(canal, 40, 0.0038, 20, false), 0xe7b6a0, { side: S, alpha: 0.42 });
-    // Trommelfell: flacher Trichter, Spitze (Umbo) nach innen
-    const drum = new THREE.LatheGeometry([new THREE.Vector2(0.00001, 0.0011), new THREE.Vector2(0.0022, 0.0005), new THREE.Vector2(0.0042, 0)], 36);
-    add("X_DRUM_" + S, "x eardrum", "ear", at(drum, E, quatY(med)), 0xd9d3c7, { side: S, alpha: 0.72 });
-    // Gehörknöchelchen
-    const mHead = P(0.0034, 0.0056, 0.0004);
-    add("X_MALLEUS_" + S, "x malleus", "ear", merge([stick(P(0.0013, 0.0002, 0), P(0.0024, 0.0042, 0.0003), 0.00036), blob(mHead, 0.0013, 0.0015, 0.0012)]), 0xf3ecd8, { side: S });
-    const iBody = P(0.0036, 0.0054, -0.0022);
-    add("X_INCUS_" + S, "x incus", "ear", merge([blob(iBody, 0.0013, 0.0012, 0.0015), stick(iBody, P(0.0046, 0.0022, -0.0022), 0.00034), stick(iBody, P(0.0034, 0.005, -0.0048), 0.00034)]), 0xeee3c6, { side: S });
-    const st0 = P(0.0048, 0.0021, -0.0022), st1 = P(0.0074, 0.0021, -0.0022);
-    const ring = at(new THREE.TorusGeometry(0.0011, 0.00024, 8, 20), st0.clone().lerp(st1, 0.5), new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0)), V(1.15, 1, 1));
-    add("X_STAPES_" + S, "x stapes", "ear", merge([ring, blob(st1, 0.00028, 0.0013, 0.0008), blob(st0, 0.0004, 0.0004, 0.0004)]), 0xe9dcb8, { side: S });
-    // Hörschnecke: 2,5 Windungen
-    const C = P(0.0105, 0.0002, 0.0052);
-    const axis = V(s * 0.45, -0.25, 0.86).normalize();
+    const S = s > 0 ? "L" : "R", F = earFrame(s), P = F.P;
+    // ---- Ohr ----
+    const canal = [[-0.0025, 1.5794, 0.0048], [0.002, 1.5800, 0.0044], [0.009, 1.5822, 0.004], [0.018, 1.5818, 0.0038], [EAR.drumU - 0.0002, EAR.drumY, 0.0041]].map(([u, y, r]) => ({ c: P(u, y), h: r, w: r }));
+    add("X_CANAL_" + S, "x ear canal", "ear", sweep(canal, F.nrm, { rings: 40, seg: 24, pow: 2 }), "canalskin", { side: S, lumen: true });
+    add("X_TYMP_" + S, "x tympanic cavity", "ear", tympanumGeometry(s), "wall", { side: S, lumen: true });
+    const tubeSt = [[EAR.drumU + 0.006, 1.5772, 0.0015], [0.045, 1.5732, 0.0011], [0.056, 1.569, 0.0012], [0.0645, 1.5655, 0.002]].map(([u, y, r]) => ({ c: P(u, y), h: r, w: r }));
+    add("X_TUBE_" + S, "x eustachian tube", "ear", sweep(tubeSt, F.nrm, { rings: 36, seg: 14, pow: 2 }), "wall", { side: S, lumen: true });
+    // Trommelfell: flacher Trichter, Spitze (Umbo) nach innen, leicht geneigt
+    const drumQ = quatY(F.d.clone().add(V(0, -0.28, 0)));
+    const prof = [[0.00001, 0.00105], [0.0021, 0.0005], [0.0043, 0.00005], [0.0043, -0.0002], [0.0021, 0.00025], [0.00001, 0.0008]].map(([r, h]) => new THREE.Vector2(r, h));
+    add("X_DRUM_" + S, "x eardrum", "ear", orient(at(new THREE.LatheGeometry(prof, 40), P(EAR.drumU, EAR.drumY), drumQ)), "drum", { side: S, noClip: true });
+    // Gehörknöchelchen (stehen plastisch vor der Schnittfläche)
+    const D = (du, dy, off = 0) => P(EAR.drumU + du, EAR.drumY + dy, off);
+    const mHead = D(0.0030, 0.0062);
+    add("X_MALLEUS_" + S, "x malleus", "ear", merge([stick(D(0.0011, 0.0002), D(0.0022, 0.0046), 0.00036), blob(mHead, 0.0012, 0.0015, 0.0012), stick(D(0.0022, 0.0046), D(0.0009, 0.0036), 0.00028)]), "ossicle", { side: S, noClip: true });
+    const iBody = D(0.0047, 0.0062);
+    add("X_INCUS_" + S, "x incus", "ear", merge([blob(iBody, 0.0014, 0.0012, 0.0013), stick(iBody, D(0.0055, 0.0026), 0.00034), stick(iBody, D(0.0060, 0.0070), 0.0003)]), "ossicle", { side: S, noClip: true });
+    const st0 = D(0.0056, 0.0025), st1 = D(0.0076, 0.0025);
+    const ring = at(new THREE.TorusGeometry(0.00095, 0.00022, 8, 20), st0.clone().lerp(st1, 0.5), new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), F.nrm), V(1.15, 0.9, 1));
+    add("X_STAPES_" + S, "x stapes", "ear", merge([ring, blob(st1, 0.0003, 0.0012, 0.0008, 0, F.basis), blob(st0, 0.0004, 0.0004, 0.0004)]), "ossicle", { side: S, noClip: true });
+    // Hörschnecke: 2,5 Windungen, Achse zeigt aus der Schnittfläche
+    const C = D(0.0118, 0.0002, 0.0008);
+    const axis = F.nrm.clone().multiplyScalar(0.9).addScaledVector(F.d, 0.3).normalize();
     const e1 = V(0, 1, 0).cross(axis).normalize(), e2 = axis.clone().cross(e1);
     const pts = [];
-    for (let i = 0; i <= 90; i++) {
-      const t = i / 90, a = t * 2.6 * Math.PI * 2, r = 0.0043 * (1 - 0.7 * t);
-      pts.push(C.clone().add(e1.clone().multiplyScalar(Math.cos(a) * r)).add(e2.clone().multiplyScalar(Math.sin(a) * r)).add(axis.clone().multiplyScalar(0.0046 * t)));
+    for (let i = 0; i <= 100; i++) {
+      const t = i / 100, a = t * 2.6 * Math.PI * 2 + 0.6, r = 0.0037 * (1 - 0.72 * t);
+      pts.push(C.clone().addScaledVector(e1, Math.cos(a) * r).addScaledVector(e2, Math.sin(a) * r).addScaledVector(axis, 0.0036 * t));
     }
-    add("X_COCHLEA_" + S, "x cochlea", "ear", new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 160, 0.00115, 10, false), 0x8fb8e0, { side: S });
-    // Bogengänge
-    const B = P(0.0098, 0.0048, -0.0052);
-    const tor = (euler, off) => at(new THREE.TorusGeometry(0.0031, 0.00048, 8, 30), B.clone().add(off), new THREE.Quaternion().setFromEuler(euler));
+    add("X_COCHLEA_" + S, "x cochlea", "ear", orient(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 170, 0.00112, 10, false)), "labyrinth", { side: S, noClip: true });
+    const B = D(0.0098, 0.0066, 0.0004);
+    const tor = (q, off) => at(new THREE.TorusGeometry(0.0029, 0.00046, 8, 30), B.clone().add(off), q);
+    const qPlane = new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), F.nrm);
     add("X_CANALS_" + S, "x semicircular canals", "ear", merge([
-      tor(new THREE.Euler(0, s * 0.8, 0), V(0, 0.0026, 0.0012)), tor(new THREE.Euler(0, s * -0.75, 0), V(0, 0.002, -0.0026)), tor(new THREE.Euler(Math.PI / 2, 0, 0), V(s * 0.0022, 0.0002, -0.0012)),
-      blob(B, 0.002, 0.0022, 0.0024), stick(B, C, 0.0011),
-    ]), 0x9cc7a8, { side: S });
-    // Ohrtrompete
-    const tube = new THREE.CatmullRomCurve3([P(0.004, -0.0012, 0.002), P(0.012, -0.006, 0.008), P(0.024, -0.014, 0.015), V(s * 0.0135, 1.5625, 0.0155)]);
-    add("X_TUBE_" + S, "x eustachian tube", "ear", new THREE.TubeGeometry(tube, 40, 0.00125, 12, false), 0xe59c8f, { side: S });
-    // Mandeln und Nebenhöhlen
-    add("X_TONSIL_" + S, "x palatine tonsil", "throat", blob(V(0, 0, 0), 0.0058, 0.0098, 0.0068, 0.07), 0xe2777f, { side: S, position: ANCHOR.tonsil(s) });
-    add("X_MAXSINUS_" + S, "x maxillary sinus", "nose", blob(ANCHOR.maxSinus(s), 0.0105, 0.0135, 0.0135, 0.05), 0x9fd0ee, { side: S, alpha: 0.5 });
-    add("X_FRONTSINUS_" + S, "x frontal sinus", "nose", blob(ANCHOR.frontalSinus(s), 0.0088, 0.0098, 0.0058, 0.06), 0x9fd0ee, { side: S, alpha: 0.5 });
-    add("X_SPHENSINUS_" + S, "x sphenoid sinus", "nose", blob(ANCHOR.sphenoidSinus(s), 0.0068, 0.0078, 0.0088, 0.05), 0x9fd0ee, { side: S, alpha: 0.5 });
-    add("X_VF_" + S, "x vocal fold", "larynx", vocalFoldGeometry(s), 0xf5ecdd, { side: S, position: ANCHOR.glottis });
+      tor(qPlane, V(0, 0.0034, 0).addScaledVector(F.d, 0.0006)), tor(new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), F.d.clone().add(F.nrm).normalize()), V(0, 0.0022, 0).addScaledVector(F.d, 0.0034)),
+      tor(new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), V(0, 1, 0)), F.d.clone().multiplyScalar(0.0026).add(V(0, 0.0008, 0))),
+      blob(B, 0.0021, 0.0021, 0.0019), stick(B, C, 0.0012),
+    ]), "labyrinth", { side: S, noClip: true });
+    add("X_NERVE_" + S, "x auditory nerve", "ear", merge([stick(D(0.0135, 0.0008, 0.0006), D(0.021, 0.0035, 0.0006), 0.0011), stick(D(0.012, 0.0055, 0.0006), D(0.021, 0.0035, 0.0006), 0.0008)]), "nerve", { side: S, noClip: true });
+    // ---- Rachen ----
+    add("X_TONSIL_" + S, "x palatine tonsil", "throat", blob(V(0, 0, 0), 0.0056, 0.0096, 0.0068, 0.07), "tonsil", { side: S, position: ANCHOR.tonsil(s) });
+    const arch = (pts, r) => orient(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(([x, y, z]) => V(s * x, y, z))), 24, r, 10, false));
+    add("X_ARCH_" + S, "x palatal arch", "throat", merge([
+      arch([[0.003, 1.5478, 0.0165], [0.0095, 1.5465, 0.0175], [0.0158, 1.539, 0.018], [0.0176, 1.526, 0.0185], [0.0168, 1.514, 0.0185]], 0.0015),
+      arch([[0.003, 1.5465, 0.009], [0.0085, 1.5445, 0.006], [0.0138, 1.536, 0.003], [0.0149, 1.523, 0.002], [0.014, 1.511, 0.002]], 0.0015),
+    ]), "mucosa", { side: S });
+    const tm = ANCHOR.tubeMouth(s);
+    add("X_TORUS_" + S, "x tube opening", "throat", orient(at(new THREE.TorusGeometry(0.0026, 0.0011, 10, 24), tm.clone().add(V(-s * 0.0004, 0, 0)), new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), V(s, 0, 0)))), "mucosa", { side: S });
+    // ---- Nase und Nebenhöhlen ----
+    add("X_MIDCONCHA_" + S, "x middle concha", "nose", merge([blob(V(s * 0.0072, 1.5838, 0.052), 0.0021, 0.0058, 0.02), blob(V(s * 0.0098, 1.5892, 0.052), 0.0034, 0.0016, 0.019)]), "mucosa", { side: S });
+    add("X_MAXSINUS_" + S, "x maxillary sinus", "nose", blob(ANCHOR.maxSinus(s), 0.0105, 0.0118, 0.0138, 0.04), "sinus", { side: S, lumen: true });
+    add("X_OSTIUM_" + S, "x sinus opening", "nose", ostiumGeometry(s), "sinus", { side: S, lumen: true });
+    add("X_FRONTSINUS_" + S, "x frontal sinus", "nose", blob(ANCHOR.frontalSinus(s), 0.0068, 0.0098, 0.0042, 0.05), "sinus", { side: S, lumen: true });
+    add("X_SPHENSINUS_" + S, "x sphenoid sinus", "nose", blob(ANCHOR.sphenoidSinus(s), 0.0058, 0.0075, 0.012, 0.05), "sinus", { side: S, lumen: true });
+    add("X_ETHMOID_" + S, "x ethmoid cells", "nose", merge([blob(ANCHOR.ethmoid(s), 0.0036, 0.0046, 0.0055), blob(ANCHOR.ethmoid(s).add(V(s * 0.001, 0.0005, -0.011)), 0.0038, 0.0046, 0.0055), blob(ANCHOR.ethmoid(s).add(V(0, 0.001, 0.0105)), 0.0032, 0.004, 0.0048)]), "sinus", { side: S, lumen: true });
+    // ---- Kehlkopf ----
+    add("X_VF_" + S, "x vocal fold", "larynx", vocalFoldGeometry(s), "vocal", { side: S, position: ANCHOR.glottis });
   }
-  add("X_ADENOID", "x adenoid", "throat", blob(ANCHOR.adenoid, 0.0085, 0.005, 0.006, 0.09), 0xe2777f);
-  add("X_SEPTUM", "x nasal septum", "nose", septumGeometry(0), 0xd9e2ea);
+  // echte Teile, die im Schnitt durch die schematischen ersetzt werden
+  for (const p of viewer.parts.values()) if (/^Vomer$|^Septal nasal cartilage$|vocal ligament|vocalis$|conus elasticus|thyro-arytenoid$|pharyngeal constrictor|palatopharyngeus|salpingopharyngeus|stylopharyngeus|veli palatini|Uvular muscle|raphe/i.test(p.name)) p.hideInSection = true;
 }
 
-// Gruppen von Ergänzungen, die bei einer Region mit eingeblendet werden
+// Gruppen von Ergänzungen, die außerhalb des Schnitts über die Schalter eingeblendet werden
 export const EXTRA_SETS = {
-  ear: (S) => ["X_CANAL_", "X_DRUM_", "X_MALLEUS_", "X_INCUS_", "X_STAPES_", "X_COCHLEA_", "X_CANALS_", "X_TUBE_"].map((p) => p + S),
-  sinuses: ["X_MAXSINUS_L", "X_MAXSINUS_R", "X_FRONTSINUS_L", "X_FRONTSINUS_R", "X_SPHENSINUS_L", "X_SPHENSINUS_R"],
-  tonsils: ["X_TONSIL_L", "X_TONSIL_R", "X_ADENOID"],
+  ear: (S) => ["X_CANAL_", "X_TYMP_", "X_DRUM_", "X_MALLEUS_", "X_INCUS_", "X_STAPES_", "X_COCHLEA_", "X_CANALS_", "X_NERVE_", "X_TUBE_"].map((p) => p + S),
+  sinuses: ["X_MAXSINUS_L", "X_MAXSINUS_R", "X_FRONTSINUS_L", "X_FRONTSINUS_R", "X_SPHENSINUS_L", "X_SPHENSINUS_R", "X_ETHMOID_L", "X_ETHMOID_R"],
+  tonsils: ["X_TONSIL_L", "X_TONSIL_R", "X_ADENOID", "X_UVULA"],
 };

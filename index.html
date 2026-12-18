@@ -11,7 +11,7 @@
   <script type="importmap">{ "imports": { "three": "./vendor/three/three.module.min.js", "three/addons/": "./vendor/three/" } }</script>
 </head>
 <body>
-  <div id="stage"><canvas id="view" aria-label="3D"></canvas></div>
+  <div id="stage"><canvas id="view" aria-label="3D"></canvas><div id="labels" aria-hidden="true"></div></div>
 
   <header id="bar">
     <div class="brand"><span class="logo" aria-hidden="true"></span><span id="title">HNO erklärt</span></div>
@@ -35,8 +35,11 @@
     <div id="more">
       <h2 id="h-proc"></h2>
       <div id="procs" class="chips"></div>
-      <h2 id="h-layers"></h2>
-      <div id="layers" class="chips toggles"></div>
+      <h2 id="h-view"></h2>
+      <div id="views" class="chips toggles"></div>
+      <h2 id="h-cut"></h2>
+      <div id="cuts" class="chips toggles"></div>
+      <input id="cutpos" type="range" min="0" max="1000" value="500" hidden>
       <p id="ai" class="ai"></p>
     </div>
     <button type="button" id="menu" aria-expanded="false"></button>
