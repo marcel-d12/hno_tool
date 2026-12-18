@@ -37,7 +37,7 @@ export const TISSUE = {
   tonsil: { color: 0xd9727a, rough: 0.4, coat: 0.5, cut: 0xcc646c, inner: true },
   vocal: { color: 0xf3e8da, rough: 0.3, coat: 0.7, cut: 0xe9dccb, inner: true },
   nerve: { color: 0xe8cf6a, rough: 0.5, cut: 0xdcc25c, inner: true },
-  fluid: { color: 0xd9a521, rough: 0.15, coat: 1, cut: 0xcf9a1c, inner: true },
+  fluid: { color: 0xd9a521, rough: 0.15, coat: 1, cut: 0xcf9a1c, inner: true, alpha: 0.62 },
   pus: { color: 0xc9c23a, rough: 0.3, coat: 0.6, cut: 0xbdb632, inner: true },
 };
 const BY_GROUP = { skin: "skin", muscle: "muscle", bone: "bone", brain: "brain", ear: "skin", nose: "bone", throat: "softmuscle", larynx: "cartilage", eye: "sclera" };
@@ -226,7 +226,7 @@ export class Viewer {
       geo.computeVertexNormals();
       geo.computeBoundingSphere();
       geo.computeBoundingBox();
-      if (p.ao !== undefined && p.name !== "Tongue") {
+      if (p.ao !== undefined && p.name !== "Tongue" && !/concha/i.test(p.name)) {
         const occ = new Uint8Array(p.v); for (let i = 0; i < p.v; i++) occ[i] = 255 - bin[p.ao + i];
         geo.setAttribute("occ", new THREE.BufferAttribute(occ, 1, true));
       }

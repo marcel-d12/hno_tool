@@ -55,6 +55,10 @@ const L = {
   gap: { p: ["Spalt: Stimme wird heiser", "Gap: the voice turns hoarse", "فجوة: يصبح الصوت مبحوحاً", "Щілина: голос хрипне", "Щель: голос хрипнет"], m: ["Glottisschlussinsuffizienz", "Incomplete glottic closure"] },
   polypRemove: { p: ["Polyp wird abgetragen", "Polyp is removed", "تُزال السليلة", "Поліп видаляють", "Полип удаляют"], m: ["Mikrolaryngoskopische Abtragung", "Microlaryngoscopic excision"] },
   foldSmooth: { p: ["Stimmlippe wieder glatt", "Vocal fold is smooth again", "الطية الصوتية ملساء من جديد", "Складка знову гладка", "Складка снова гладкая"] },
+  balance: { p: ["Gleichgewichtsorgan", "Balance organ", "عضو التوازن", "Орган рівноваги", "Орган равновесия"], m: ["Canales semicirculares", "Semicircular canals"] },
+  incision: { p: ["Kleiner Schnitt ins Trommelfell", "Tiny cut in the eardrum", "شق صغير في طبلة الأذن", "Маленький розріз у барабанній перетинці", "Маленький разрез в барабанной перепонке"], m: ["Parazentese", "Myringotomy"] },
+  suction: { p: ["Flüssigkeit wird abgesaugt", "Fluid is suctioned out", "يُشفط السائل", "Рідину відсмоктують", "Жидкость отсасывают"], m: ["Absaugen des Ergusses", "Aspiration of the effusion"] },
+  tubeInsert: { p: ["Röhrchen wird eingesetzt", "The tube is placed", "يوضع الأنبوب", "Встановлюють трубочку", "Устанавливают трубочку"], m: ["Einlage des Paukenröhrchens", "Tympanostomy tube insertion"] },
 };
 const IDX = { de: 0, en: 1, ar: 2, uk: 3, ru: 4 };
 export function labelText(key, lang, level) {

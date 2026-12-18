@@ -3,7 +3,7 @@
 // (Flüssigkeit, Röhrchen, Instrumente, Luft- und Schallteilchen).
 import * as THREE from "three";
 import { NECK_FADE } from "./viewer.js";
-import { ANCHOR, EAR, earFrame, septumGeometry, oralGeometry, tympanumGeometry, sinusFill, ostiumGeometry, blob } from "./extras.js";
+import { ANCHOR, EAR, airwayGeometry, earFrame, earGeo, tubeGeometry, septumGeometry, oralGeometry, tympanumGeometry, sinusFill, ostiumGeometry, blob } from "./extras.js";
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const ease = (t) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
@@ -107,25 +107,40 @@ const COR = (z) => ({ n: V(0, 0, -1), p: V(0, 1.57, z) });                      
 // ---------------------------------------------------------------------------
 // 1. Paukenröhrchen
 const grommet = {
-  id: "grommet", sided: true,
+  id: "grommet", sided: true, secs: [8, 9, 18, 8],
   setup(ctx) {
-    const s = sideOf(ctx.side), F = earFrame(s), v = ctx.viewer, S = ctx.side;
-    const P = { s, F };
-    const D = (du, dy, off = 0) => F.P(EAR.drumU + du, EAR.drumY + dy, off);
-    P.D = D;
-    P.fluid = helper(ctx, "H_FLUID", tympanumGeometry(s, 0.02, 0.0003), "fluid"); P.level = -1;
-    P.plug = helper(ctx, "H_PLUG", blob(F.P(0.0365, 1.5758), 0.0034, 0.0017, 0.0017, 0, [F.d.clone().add(V(0, -0.33, 0)).normalize(), V(0, 1, 0), F.nrm]), "tonsil");
-    P.spot = D(0.0004, -0.0021, 0.0007);
+    const s = sideOf(ctx.side), E = earGeo(s), F = E.F, v = ctx.viewer, S = ctx.side;
+    const P = { s, F, E };
+    P.fluid = helper(ctx, "H_FLUID", tympanumGeometry(s, 0.02, 0.0003), "fluid"); P.level = -1; P.pinch = -1;
+    P.spot = E.quadrant;
+    P.outside = F.P(-0.03, 1.5800, 0.0012);
+    P.axis = P.outside.clone().sub(P.spot).normalize();                 // Richtung aus dem Gehörgang heraus
+    P.radial = P.spot.clone().sub(E.c).normalize();                     // Schnitt verläuft radiär
+    // kleiner Schnitt im Trommelfell
+    P.slit = obj(ctx, new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10), new THREE.MeshBasicMaterial({ color: 0x4a1418, toneMapped: false })));
+    P.slit.position.copy(P.spot).addScaledVector(E.n, -0.00008);
+    P.slit.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(P.radial, E.n.clone().cross(P.radial).normalize(), E.n));
+    // Röhrchen: kleine Spule mit Bohrung
     const prof = [[0.00052, -0.001], [0.00125, -0.001], [0.00125, -0.0006], [0.00072, -0.0006], [0.00072, 0.0006], [0.00125, 0.0006], [0.00125, 0.001], [0.00052, 0.001], [0.00052, -0.001]].map(([r, h]) => new THREE.Vector2(r, h));
     P.tube = obj(ctx, new THREE.Mesh(new THREE.LatheGeometry(prof, 32), mat(0x12b5a6, { rough: 0.25 })));
-    P.tube.quaternion.copy(quatY(F.d.clone().add(V(0, -0.28, 0))));
-    P.knife = obj(ctx, rod(0.00028, 0.05, 0xc9d1d9)); P.suction = obj(ctx, rod(0.0006, 0.05, 0x9fb1c2));
-    P.outside = F.P(-0.03, 1.5800, 0.0007);
-    const path = new THREE.CatmullRomCurve3([F.P(-0.022, 1.5790, 0.0004), F.P(-0.007, 1.5792, 0.0004), F.P(0, 1.5798, 0.0004), F.P(0.009, 1.5822, 0.0004), F.P(0.018, 1.5818, 0.0004), D(-0.0012, 0, 0.0004)]);
-    P.sound = flow(ctx, new Waves(v.scene, path, 5, 0.0029));
-    P.air = flow(ctx, new Flow(v.scene, new THREE.CatmullRomCurve3([F.P(0.006, 1.5815, 0.0008), F.P(0.018, 1.5808, 0.0008), P.spot.clone().addScaledVector(F.d, -0.002), P.spot.clone().addScaledVector(F.d, 0.002), D(0.004, 0.001, 0.0008), D(0.0045, 0.0045, 0.0008)]), 7, 0x12b5a6, 0.00042));
+    P.tube.quaternion.copy(quatY(E.n));
+    // Parazentesemesser: schmale Lanzette am dünnen Schaft
+    const blade = new THREE.ConeGeometry(0.00075, 0.0032, 4); blade.rotateX(Math.PI); blade.translate(0, 0.0016, 0); blade.scale(1, 1, 0.22);
+    P.knife = obj(ctx, new THREE.Group());
+    P.knife.add(new THREE.Mesh(blade, mat(0xdfe5ea, { metal: true, rough: 0.2 })));
+    { const g = new THREE.CylinderGeometry(0.00032, 0.0005, 0.06, 12); g.translate(0, 0.0332, 0); P.knife.add(new THREE.Mesh(g, mat(0xb9c2cb, { metal: true }))); }
+    // Sauger: dünnes Röhrchen
+    P.suction = obj(ctx, new THREE.Group());
+    { const g = new THREE.CylinderGeometry(0.00055, 0.00075, 0.065, 14, 1, true); g.translate(0, 0.0325, 0); P.suction.add(new THREE.Mesh(g, mat(0x9fb1c2, { metal: true }))); }
+    // Fasszange: Schaft mit zwei feinen Branchen, die das Röhrchen halten
+    P.forceps = obj(ctx, new THREE.Group());
+    for (const k of [1, -1]) { const g = new THREE.CylinderGeometry(0.00016, 0.00026, 0.0075, 8); g.translate(0, 0.00375, 0); const m = new THREE.Mesh(g, mat(0xc9d1d9, { metal: true })); m.rotation.z = k * 0.19; m.position.set(k * 0.0014, 0.0004, 0); P.forceps.add(m); m.userData.k = k; }
+    { const g = new THREE.CylinderGeometry(0.00045, 0.0006, 0.06, 12); g.translate(0, 0.0375, 0); P.forceps.add(new THREE.Mesh(g, mat(0xb9c2cb, { metal: true }))); }
+    const cl = [F.P(-0.022, 1.5790, 0.0004), F.P(-0.007, 1.5792, 0.0004), F.P(0, 1.5798, 0.0004), F.P(0.009, 1.5822, 0.0004), F.P(0.018, 1.5818, 0.0004), E.M(-0.0014, 0, 0.0004)];
+    P.sound = flow(ctx, new Waves(v.scene, new THREE.CatmullRomCurve3(cl), 5, 0.0029));
+    P.air = flow(ctx, new Flow(v.scene, new THREE.CatmullRomCurve3([F.P(0.006, 1.5815, 0.0012), F.P(0.018, 1.5808, 0.0014), P.spot.clone().addScaledVector(E.n, -0.002), P.spot.clone().addScaledVector(E.n, 0.002), E.M(0.0042, 0.001, 0.0012), E.M(0.0046, 0.0044, 0.001)]), 7, 0x12b5a6, 0.00042));
     P.air.speed = 0.22;
-    P.drain = flow(ctx, new Flow(v.scene, new THREE.CatmullRomCurve3([D(0.006, -0.0038, 0.0006), F.P(0.045, 1.5732, 0.0006), F.P(0.056, 1.569, 0.0006), F.P(0.066, 1.5645, 0.0006)]), 6, 0x12b5a6, 0.00042));
+    P.drain = flow(ctx, new Flow(v.scene, new THREE.CatmullRomCurve3([E.M(0.006, -0.0036, 0.0006), F.P(0.045, 1.5732, 0.0006), F.P(0.056, 1.569, 0.0006), F.P(0.066, 1.5645, 0.0006)]), 6, 0x12b5a6, 0.00042));
     P.drain.speed = 0.16;
     P.parts = Object.fromEntries(["DRUM", "MALLEUS", "INCUS", "STAPES", "COCHLEA", "TUBE", "TYMP"].map((k) => [k, v.parts.get(`X_${k}_${S}`)]));
     P.time = 0;
@@ -135,66 +150,89 @@ const grommet = {
     const P = ctx.P;
     for (const k of ["DRUM", "MALLEUS", "INCUS", "STAPES"]) P.parts[k].mesh.position.set(0, 0, 0);
     P.parts.DRUM.mat.color.copy(P.parts.DRUM.base); P.parts.COCHLEA.mat.emissive.setHex(0); P.parts.TUBE.mat.color.copy(P.parts.TUBE.base);
+    ctx.viewer.setGeometry(P.parts.TUBE, tubeGeometry(P.s, 0));
     disposeCommon(ctx);
   },
-  vis(ctx) {
-    const S = ctx.side;
-    return peel(ctx, [...ids(ctx.viewer, /^External ear$/), ...["CANAL", "TYMP", "TUBE", "DRUM", "MALLEUS", "INCUS", "STAPES", "COCHLEA", "CANALS", "NERVE", "TORUS"].map((k) => `X_${k}_${S}`)], { X_AIRWAY: "ghost" });
+  vis(ctx, step) {
+    const S = ctx.side, ear = ids(ctx.viewer, /^External ear$/);
+    const more = { X_AIRWAY: "ghost" };
+    // beim Eingriff schaut man schräg in den Gehörgang: Ohrmuschel und Gangwand werden durchsichtig
+    if (step === 2) { for (const id of ear) more[id] = "glass"; more[`X_CANAL_${S}`] = "soft"; }
+    return peel(ctx, [...ear, ...["CANAL", "TYMP", "TUBE", "DRUM", "MALLEUS", "INCUS", "STAPES", "COCHLEA", "CANALS", "NERVE", "TORUS"].map((k) => `X_${k}_${S}`)], more);
   },
   view(ctx, step) {
-    const { F, s } = ctx.P;
-    const section = { n: F.nrm.clone().negate(), p: F.P(0, 1.58) };
+    const { F, s, E } = ctx.P;
     const dir = F.nrm.clone().add(V(s * 0.05, 0.1, 0));
-    if (step === 0) return { section, target: F.P(0.027, 1.5795), dir, distance: 0.135 };
-    if (step === 2) return { section, target: F.P(0.0255, 1.5805), dir, distance: 0.058 };
-    return { section, target: F.P(0.03, 1.5795), dir, distance: step === 3 ? 0.07 : 0.082 };
+    if (step === 0) return { target: F.P(0.027, 1.5800), dir, distance: 0.135 };
+    if (step === 2) return { target: E.M(-0.001, -0.0004), dir: F.d.clone().multiplyScalar(-1).addScaledVector(F.nrm, 0.8).add(V(0, 0.28, 0)), distance: 0.046 };
+    return { target: F.P(0.031, 1.5795), dir, distance: step === 3 ? 0.07 : 0.082 };
   },
   labels(ctx, step) {
-    const { F, D, spot } = ctx.P, s = ctx.P.s, x = (px) => s * px;   // Bild ist für die rechte Seite gespiegelt
+    const { F, E, spot } = ctx.P, M = E.M, s = ctx.P.s, x = (px) => s * px;   // Bild ist für die rechte Seite gespiegelt
     if (step === 0) return [
-      { at: F.P(0.008, 1.582), key: "earCanal", dx: x(40), dy: 110 }, { at: D(0, 0.0038), key: "eardrum", dx: x(70), dy: -130 },
-      { at: D(0.0038, 0.0062), key: "ossicles", dx: x(-10), dy: -175 }, { at: D(0.0118, -0.001), key: "cochlea", dx: x(-120), dy: -150 },
-      { at: D(0.004, -0.0035), key: "middleEar", dx: x(60), dy: 190 }, { at: F.P(0.05, 1.5712), key: "tube", dx: x(-40), dy: 110 }, { at: F.P(0.068, 1.563), key: "nasopharynx", dx: x(-70), dy: -70 },
+      { at: F.P(0.008, 1.582), key: "earCanal", dx: x(40), dy: 110 }, { at: M(0.0003, 0.0034), key: "eardrum", dx: x(80), dy: -120 },
+      { at: E.malleusHead, key: "ossicles", dx: x(10), dy: -150 }, { at: E.cochC, key: "cochlea", dx: x(-130), dy: 60 }, { at: E.canals, key: "balance", dx: x(-110), dy: -120 },
+      { at: M(0.004, -0.0042), key: "middleEar", dx: x(60), dy: 170 }, { at: F.P(0.05, 1.5712), key: "tube", dx: x(-40), dy: 110 },
     ];
     if (step === 1) return [
-      { at: D(0.0042, -0.0045), key: "fluid", dx: x(120), dy: 130, hot: true }, { at: F.P(0.0365, 1.5758), key: "tubeBlocked", dx: x(-90), dy: 130, hot: true },
-      { at: D(0, 0.0036), key: "eardrum", dx: x(110), dy: -120 }, { at: D(0.0038, 0.0062), key: "ossicles", dx: x(-20), dy: -150 },
+      { at: M(0.0042, -0.0045), key: "fluid", dx: x(120), dy: 130, hot: true }, { at: F.P(0.0462, 1.5728), key: "tubeBlocked", dx: x(-90), dy: 120, hot: true },
+      { at: M(0.0003, 0.0034), key: "eardrum", dx: x(110), dy: -120 }, { at: E.malleusHead, key: "ossicles", dx: x(-20), dy: -150 },
     ];
     if (step === 2) return [
-      { at: spot, key: "grommet", dx: x(150), dy: 150, hot: true }, { at: D(0, 0.0036), key: "eardrum", dx: x(140), dy: -140 }, { at: D(0.0042, -0.004), key: "fluid", dx: x(-150), dy: 150 },
+      { at: spot, key: "incision", dx: x(150), dy: 150, hot: true, when: [0.02, 0.3] },
+      { at: spot, key: "suction", dx: x(150), dy: 150, hot: true, when: [0.3, 0.66] },
+      { at: spot, key: "tubeInsert", dx: x(150), dy: 150, hot: true, when: [0.66, 2] },
+      { at: M(0.0003, 0.0034), key: "eardrum", dx: x(140), dy: -130 }, { at: M(0.0042, -0.0046), key: "fluid", dx: x(-150), dy: 150, when: [0, 0.6] },
     ];
     return [
-      { at: spot, key: "grommet", dx: x(120), dy: 140, hot: true }, { at: D(0.0045, 0.002), key: "airIn", dx: x(-150), dy: 150, hot: true },
-      { at: D(0, 0.0036), key: "eardrum", dx: x(110), dy: -120 }, { at: F.P(0.05, 1.5712), key: "tube", dx: x(-60), dy: 90 },
+      { at: spot, key: "grommet", dx: x(120), dy: 140, hot: true }, { at: M(0.0045, 0.002), key: "airIn", dx: x(-150), dy: 150, hot: true },
+      { at: M(0.0003, 0.0034), key: "eardrum", dx: x(110), dy: -120 }, { at: F.P(0.05, 1.5712), key: "tube", dx: x(-60), dy: 90 },
     ];
   },
   update(ctx, step, t, dt) {
-    const P = ctx.P, F = P.F, v = ctx.viewer; P.time += dt;
-    let fluid = 0, block = 0, tube = 0, cut = 0;
-    P.knife.visible = P.suction.visible = false;
-    if (step === 1) { block = seg(t, 0.02, 0.3); fluid = seg(t, 0.2, 0.85) * 0.86; }
+    const P = ctx.P, E = P.E, v = ctx.viewer; P.time += dt;
+    let fluid = 0, pinch = 0, tube = 0, cut = 0;
+    P.knife.visible = P.suction.visible = P.forceps.visible = false;
+    const along = (o, tip, back) => { o.quaternion.copy(quatY(P.axis)); o.position.copy(tip).addScaledVector(P.axis, back); };
+    if (step === 1) { pinch = seg(t, 0.02, 0.35); fluid = seg(t, 0.25, 0.9) * 0.86; }
     if (step === 2) {
-      block = 1; fluid = 0.86 * (1 - seg(t, 0.36, 0.64)); cut = seg(t, 0.14, 0.24); tube = seg(t, 0.7, 0.94);
-      if (t < 0.32) { P.knife.visible = true; placeRod(P.knife, P.spot, P.outside, 0.02 * (1 - seg(t, 0.02, 0.14)) + 0.02 * seg(t, 0.24, 0.32)); }
-      else if (t < 0.7) { P.suction.visible = true; placeRod(P.suction, P.spot, P.outside, 0.02 * (1 - seg(t, 0.32, 0.38)) + 0.02 * seg(t, 0.64, 0.7)); }
+      pinch = 1; fluid = 0.86 * (1 - seg(t, 0.38, 0.6)); cut = seg(t, 0.1, 0.2); tube = seg(t, 0.76, 0.87);
+      if (t < 0.28) {            // Messer: heranführen, radiär schneiden, zurückziehen
+        P.knife.visible = true;
+        const tip = P.spot.clone().addScaledVector(P.radial, (cut - 0.5) * 0.0016).addScaledVector(P.axis, -0.0006 * Math.sin(Math.PI * cut));
+        along(P.knife, tip, 0.03 * (1 - seg(t, 0, 0.1)) + 0.03 * seg(t, 0.21, 0.28));
+        P.knife.rotateY(Math.atan2(P.radial.dot(E.F.up), P.radial.dot(E.F.nrm)) + Math.PI / 2);
+      } else if (t < 0.66) {     // Sauger durch den Schnitt, Erguss absaugen
+        P.suction.visible = true;
+        along(P.suction, P.spot.clone().addScaledVector(P.axis, -0.0007), 0.03 * (1 - seg(t, 0.28, 0.36)) + 0.03 * seg(t, 0.6, 0.66));
+      } else if (t < 0.97) {     // Zange setzt das Röhrchen in den Schnitt
+        P.forceps.visible = true;
+        const back = 0.03 * (1 - seg(t, 0.66, 0.76)) + 0.0021 * (1 - tube) + 0.03 * seg(t, 0.9, 0.97);
+        along(P.forceps, P.spot.clone().addScaledVector(P.axis, 0.0008), back);
+        const open = seg(t, 0.87, 0.91);
+        for (const m of P.forceps.children) if (m.userData.k) m.position.x = m.userData.k * (0.0014 + 0.0007 * open);
+      }
     }
-    if (step === 3) { tube = 1; block = 1 - seg(t, 0.35, 0.9); }
+    if (step === 3) { tube = 1; cut = 1; pinch = 1 - 0.6 * seg(t, 0.35, 0.9); }
     if (Math.abs(fluid - P.level) > 0.012 || (fluid === 0) !== (P.level === 0)) { P.level = fluid; v.setGeometry(P.fluid, tympanumGeometry(P.s, Math.max(0.02, fluid), 0.0003)); }
     P.fluid.mesh.visible = fluid > 0.03;
-    P.plug.mesh.visible = block > 0.03; P.plug.mesh.scale.setScalar(1);
-    { const c = F.P(0.0365, 1.5758), k = Math.max(0.05, block); P.plug.mesh.scale.setScalar(k); P.plug.mesh.position.copy(c).multiplyScalar(1 - k); }
-    lerpColor(P.parts.TUBE.mat, 0xc46f72, 0xb02a35, block);
-    P.tube.visible = tube > 0.01; P.tube.position.copy(P.spot).addScaledVector(F.d, -0.02 * (1 - tube));
+    // Ohrtrompete: geschwollene Schleimhaut schnürt die Engstelle zu
+    if (Math.abs(pinch - P.pinch) > 0.03 || (pinch === 0) !== (P.pinch === 0) || (pinch === 1) !== (P.pinch === 1)) { P.pinch = pinch; v.setGeometry(P.parts.TUBE, tubeGeometry(P.s, pinch)); }
+    lerpColor(P.parts.TUBE.mat, 0xc46f72, 0xb8434b, pinch * 0.8);
+    P.slit.visible = cut > 0.02 && tube < 0.5; P.slit.scale.set(0.0012 * cut, 0.00024, 0.00012);
+    // Röhrchen: erst an der Zange vor dem Trommelfell, dann im Schnitt
+    P.tube.visible = step === 3 || (step === 2 && t >= 0.66);
+    const seat = P.spot.clone();
+    if (step === 2 && t < 0.87) P.tube.position.copy(seat).addScaledVector(P.axis, 0.03 * (1 - seg(t, 0.66, 0.76)) + 0.0021 * (1 - tube)); else P.tube.position.copy(seat);
     // Schall: mit Flüssigkeit schwingt das Trommelfell kaum, die Wellen enden gedämpft
-    const damp = clamp01(fluid / 0.5);
-    P.sound.strength = 1 - 0.55 * damp; P.sound.color(damp > 0.5 ? 0xd9482b : 0x2f7de1); P.sound.update(dt);
-    const amp = (1 - 0.88 * damp) * 0.00022 * Math.sin(P.time * 22);
-    for (const [k, f] of [["DRUM", 0.8], ["MALLEUS", 1], ["INCUS", 0.9], ["STAPES", 0.8]]) P.parts[k].mesh.position.copy(F.d).multiplyScalar(amp * f);
-    lerpColor(P.parts.DRUM.mat, 0xe6ddd2, 0xcf9d3c, damp * 0.8);
-    P.parts.COCHLEA.mat.emissive.setRGB(0.05, 0.16, 0.5).multiplyScalar((1 - damp) * (0.5 + 0.5 * Math.sin(P.time * 5)));
-    P.air.visible = tube > 0.98; P.air.update(dt);
-    P.drain.visible = step === 0 || (step === 3 && block < 0.3); P.drain.update(dt);
-    void cut;
+    const damp = clamp01(fluid / 0.5), busy = step === 2 && t < 0.97;
+    P.sound.strength = busy ? 0 : 1 - 0.55 * damp; P.sound.color(damp > 0.5 ? 0xd9482b : 0x2f7de1); P.sound.update(dt);
+    const amp = busy ? 0 : (1 - 0.88 * damp) * 0.00022 * Math.sin(P.time * 22);
+    for (const [k, f] of [["DRUM", 0.8], ["MALLEUS", 1], ["INCUS", 0.9], ["STAPES", 0.8]]) P.parts[k].mesh.position.copy(E.F.d).multiplyScalar(amp * f);
+    lerpColor(P.parts.DRUM.mat, 0xe6ddd2, 0xcf9d3c, damp * 0.7);
+    P.parts.COCHLEA.mat.emissive.setRGB(0.05, 0.16, 0.5).multiplyScalar(busy ? 0 : (1 - damp) * (0.5 + 0.5 * Math.sin(P.time * 5)));
+    P.air.visible = step === 3; P.air.update(dt);
+    P.drain.visible = step === 0 || (step === 3 && pinch < 0.5); P.drain.update(dt);
   },
 };
 
@@ -207,7 +245,7 @@ const tonsillectomy = {
   setup(ctx) {
     const v = ctx.viewer, P = {};
     P.tongue = [...v.parts.values()].find((p) => p.name === "Tongue");
-    P.oral = v.parts.get("X_ORAL"); P.open = -1;
+    P.oral = v.parts.get("X_ORAL"); P.open = -1; P.airway = v.parts.get("X_AIRWAY");
     P.t = ["L", "R"].map((S) => v.parts.get("X_TONSIL_" + S));
     // Stippchen (Beläge) auf den entzündeten Mandeln
     P.spots = P.t.map((p, i) => {
@@ -227,18 +265,18 @@ const tonsillectomy = {
   },
   dispose(ctx) {
     const v = ctx.viewer, P = ctx.P;
-    pressTongue(P, 0); v.setGeometry(P.oral, oralGeometry(0));
+    pressTongue(P, 0); v.setGeometry(P.oral, oralGeometry(0)); v.setGeometry(P.airway, airwayGeometry());
     [1, -1].forEach((s, i) => { const p = P.t[i]; p.mesh.remove(P.spots[i]); p.mesh.scale.setScalar(1); p.mesh.position.copy(ANCHOR.tonsil(s)); p.mat.color.copy(p.base); p.manual = false; p.mesh.visible = true; });
     disposeCommon(ctx);
   },
   vis(ctx, step) {
     const v = ctx.viewer, base = ["X_ORAL", "X_AIRWAY", "X_TONSIL_L", "X_TONSIL_R", "X_ARCH_L", "X_ARCH_R", "X_UVULA", ...ids(v, /^Tongue$/)];
-    // von der Seite mit allen Zähnen, von vorn ohne Schneide- und Eckzähne (sie stünden im Blick)
-    return peel(ctx, [...base, ...ids(v, step === 0 ? /^Left .*tooth/ : /molar tooth/)]);
+    // Zähne nur als zarte Kontur zur Orientierung: von der Seite eine Zahnreihe, von vorn nur die Backenzähne
+    return peel(ctx, base, Object.fromEntries(ids(v, step === 0 ? /^Left .*tooth/ : /molar tooth/).map((id) => [id, "ghost"])));
   },
   view(ctx, step) {
     if (step === 0) return { section: SAG(0.004), target: V(0, 1.536, 0.03), dir: V(-1, 0.06, 0.22), distance: 0.3 };
-    return { section: COR(0.057), target: V(0, 1.535, 0.03), dir: V(0, 0.1, 1), distance: step === 2 ? 0.14 : 0.16 };
+    return { section: COR(0.057), target: V(0, 1.535, 0.03), dir: V(0, 0.1, 1), distance: step === 2 ? 0.105 : 0.115 };
   },
   labels(ctx, step) {
     const T = (s) => ANCHOR.tonsil(s);
@@ -255,16 +293,16 @@ const tonsillectomy = {
   update(ctx, step, t) {
     const P = ctx.P, v = ctx.viewer;
     const open = step === 0 ? 0 : 1;
-    if (open !== P.open) { P.open = open; pressTongue(P, open); v.setGeometry(P.oral, oralGeometry(open)); }
+    if (open !== P.open) { P.open = open; pressTongue(P, open); v.setGeometry(P.oral, oralGeometry(open)); v.setGeometry(P.airway, open ? airwayGeometry(7, 10) : airwayGeometry()); }
     const swell = step === 0 ? 0 : step === 1 ? seg(t, 0.1, 0.75) : 1;
     P.tool.visible = P.snare.visible = false;
     [1, -1].forEach((s, i) => {
       const p = P.t[i], home = ANCHOR.tonsil(s);
       const out = step === 2 ? seg(t, 0.12 + i * 0.4, 0.46 + i * 0.4) : step === 3 ? 1 : 0;
       p.manual = true;
-      p.mesh.scale.setScalar((1 + 0.5 * swell) * (1 - 0.35 * seg(out, 0.5, 1)));
+      p.mesh.scale.setScalar((1 + 0.5 * swell) * (1 - 0.5 * seg(out, 0.25, 1)));
       p.mat.color.copy(p.base).lerp(new THREE.Color(0xb3202c), swell * 0.85);
-      p.mesh.position.copy(home).add(V(-s * 0.0028 * swell, 0, 0)).lerp(V(s * 0.003, 1.532, 0.1), ease(clamp01(out * 1.15 - 0.15)));
+      p.mesh.position.copy(home).add(V(-s * 0.0028 * swell, 0, 0)).lerp(V(s * 0.005, 1.5255, 0.056), ease(clamp01(out * 1.15 - 0.15)));
       p.mesh.visible = out < 0.98;
       P.spots[i].visible = swell > 0.5; P.spots[i].scale.setScalar(clamp01((swell - 0.5) * 2));
       P.beds[i].mesh.visible = out > 0.15;
@@ -288,17 +326,18 @@ const septoplasty = {
   setup(ctx) {
     const v = ctx.viewer, P = {};
     P.septum = v.parts.get("X_SEPTUM");
+    v.setGeometry(v.parts.get("X_AIRWAY"), airwayGeometry(0, 6));       // nur die Nasenhöhle, ohne Rachen und Luftröhre
     P.air = [1, -1].map((s) => { const f = flow(ctx, new Flow(v.scene, airPath(s), 8, 0x2f7de1, 0.001)); f.speed = 0.3; return f; });
     P.tool = obj(ctx, rod(0.0007, 0.09, 0xc9d1d9));
     P.bend = -1; ctx.P = P;
   },
-  dispose(ctx) { const P = ctx.P; ctx.viewer.setGeometry(P.septum, septumGeometry(0)); P.septum.mat.color.copy(P.septum.base); disposeCommon(ctx); },
+  dispose(ctx) { const P = ctx.P; ctx.viewer.setGeometry(ctx.viewer.parts.get("X_AIRWAY"), airwayGeometry()); ctx.viewer.setGeometry(P.septum, septumGeometry(0)); P.septum.mat.color.copy(P.septum.base); disposeCommon(ctx); },
   vis(ctx) {
     return peel(ctx, ["X_AIRWAY", "X_SEPTUM", "X_MIDCONCHA_L", "X_MIDCONCHA_R", "X_MAXSINUS_L", "X_MAXSINUS_R", ...ids(ctx.viewer, /inferior nasal concha/)], { "@nose": "ghost" });
   },
   view(ctx, step) {
     if (step === 0) return { section: null, target: V(0, 1.577, 0.052), dir: V(0.1, 0.16, 1), distance: 0.2 };
-    return { section: null, target: V(0, 1.574, 0.05), dir: V(0.06, 0.85, 1), distance: 0.14 };    // schräg von oben: die Biegung ist als Linie zu sehen
+    return { section: null, target: V(0, 1.5745, 0.05), dir: V(0.1, 0.16, 1), distance: 0.125 };   // von vorn: die Biegung zur Seite ist direkt zu sehen
   },
   labels(ctx, step) {
     const z = 0.052;
@@ -337,6 +376,7 @@ const fess = {
     P.swell = P.swC.map((c, i) => helper(ctx, "H_SW" + i, blob(c, 0.0032, 0.0024, 0.004, 0.1), "tonsil"));
     P.wide = -1;
     P.ost = v.parts.get("X_OSTIUM_" + S); P.sinus = v.parts.get("X_MAXSINUS_" + S);
+    v.setGeometry(v.parts.get("X_AIRWAY"), airwayGeometry(0, 6));
     P.scope = obj(ctx, rod(0.0013, 0.13, 0x6c7783)); P.tool = obj(ctx, rod(0.0006, 0.13, 0xc9d1d9));
     P.light = obj(ctx, new THREE.Mesh(new THREE.SphereGeometry(0.0014, 14, 10), new THREE.MeshBasicMaterial({ color: 0xfff6c0, toneMapped: false })));
     const z = 0.0485;
@@ -348,6 +388,7 @@ const fess = {
   },
   dispose(ctx) {
     const P = ctx.P;
+    ctx.viewer.setGeometry(ctx.viewer.parts.get("X_AIRWAY"), airwayGeometry());
     ctx.viewer.setGeometry(P.ost, ostiumGeometry(P.s)); P.sinus.mat.color.copy(P.sinus.base);
     disposeCommon(ctx);
   },
@@ -399,6 +440,7 @@ const vocal = {
   setup(ctx) {
     const v = ctx.viewer, P = {};
     P.f = ["L", "R"].map((S) => v.parts.get("X_VF_" + S));
+    v.setGeometry(v.parts.get("X_AIRWAY"), airwayGeometry(7, 15));      // nur Rachen, Kehlkopf und Luftröhre
     P.polyp = new THREE.Mesh(new THREE.SphereGeometry(0.00125, 18, 14), mat(0xc22a36, { rough: 0.3 }));
     P.polyp.position.set(0.0003, 0.0002, -0.0058); P.polyp.scale.set(1.25, 0.9, 1.4); P.polyp.visible = false; P.f[0].mesh.add(P.polyp);
     P.tool = obj(ctx, rod(0.00045, 0.12, 0xc9d1d9)); P.tool2 = obj(ctx, rod(0.00045, 0.12, 0xc9d1d9));
@@ -408,7 +450,7 @@ const vocal = {
     P.depth.rotation.x = -Math.PI / 2; P.depth.position.set(0, 1.4755, 0.005);
     P.time = 0; ctx.P = P;
   },
-  dispose(ctx) { const P = ctx.P; P.f[0].mesh.remove(P.polyp); P.f.forEach((p) => { p.mesh.rotation.y = 0; }); disposeCommon(ctx); },
+  dispose(ctx) { const P = ctx.P; ctx.viewer.setGeometry(ctx.viewer.parts.get("X_AIRWAY"), airwayGeometry()); P.f[0].mesh.remove(P.polyp); P.f.forEach((p) => { p.mesh.rotation.y = 0; }); disposeCommon(ctx); },
   vis(ctx, step) {
     const v = ctx.viewer;
     if (step === 0) return peel(ctx, ["X_AIRWAY", "X_VF_L", "X_VF_R", ...ids(v, /^Tongue$|^Trachea$|Epiglottis$|Cricoid|arytenoid cartilage|Hyoid bone|epiglottic ligament/)], Object.fromEntries(ids(v, /^Thyroid cartilage$|thyrohyoid|cricothyroid/).map((id) => [id, "ghost"])));
@@ -416,7 +458,7 @@ const vocal = {
   },
   view(ctx, step) {
     if (step === 0) return { section: SAG(0.0008), target: V(0, 1.497, 0.012), dir: V(-1, 0.08, 0.22), distance: 0.2 };
-    return { section: AX, target: V(0, 1.4885, 0.0066), dir: V(0, 1, 0.42), distance: step === 0 ? 0.1 : 0.068 };
+    return { section: AX, target: V(0, 1.4885, 0.0066), dir: V(0, 1, 0.42), distance: 0.08 };
   },
   labels(ctx, step) {
     if (step === 0) return [
@@ -427,7 +469,7 @@ const vocal = {
     const base = [{ at: V(-0.0028, 1.4828, 0.007), key: "vocalFold", dx: -180, dy: -60 }, { at: V(0, 1.47, 0.0055), key: "trachea", dx: 0, dy: 185 }, { at: V(0.013, y, 0.016), key: "thyroid", dx: 170, dy: -120 }];
     if (step === 1) return [{ at: V(0.001, 1.4832, 0.0087), key: "polyp", dx: 180, dy: -40, hot: true }, ...base, { at: V(0, 1.4828, 0.003), key: "gap", dx: 170, dy: 110, hot: true }];
     if (step === 2) return [{ at: V(0.001, 1.4832, 0.0087), key: "polypRemove", dx: 180, dy: -40, hot: true }, ...base];
-    return [{ at: V(0.0012, 1.4828, 0.0075), key: "foldSmooth", dx: 180, dy: -40, hot: true }, ...base];
+    return [{ at: V(0.0012, 1.4828, 0.0075), key: "foldSmooth", dx: 60, dy: -170, hot: true }, ...base];
   },
   update(ctx, step, t, dt) {
     const P = ctx.P; P.time += dt;
@@ -491,6 +533,7 @@ export class Player {
     v.flyTo({ target: view.target, dir: view.dir, distance: view.distance * v.narrowFactor(), duration: 1.7 });
     this.proc.update(this.ctx, this.step, 0, 0);
     this.labelSpec = this.proc.labels ? this.proc.labels(this.ctx, this.step) : [];
+    this.labelSig = ""; this.secs = (this.proc.secs && this.proc.secs[this.step]) || this.animSeconds;
     this.labelWait = this.sweep ? 2.3 : 1.5;
     this.onLabels && this.onLabels([]);
     this.onStep && this.onStep(this.proc, this.step, this.ctx.side);
@@ -519,8 +562,14 @@ export class Player {
       this._section();
       if (this.sweep.t >= 1) this.sweep = null;
     }
-    if (this.labelWait > 0 && (this.labelWait -= dt) <= 0) this.onLabels && this.onLabels(this.labelSpec || []);
-    if (!this.paused && !this.viewer.fly && !this.sweep) this.t = Math.min(1, this.t + dt / this.animSeconds);
+    if (!this.paused && !this.viewer.fly && !this.sweep) this.t = Math.min(1, this.t + dt / (this.secs || this.animSeconds));
+    if (this.labelWait > 0) this.labelWait -= dt;
+    if (this.labelWait <= 0 && this.onLabels) {
+      // Beschriftungen können an einen Zeitabschnitt des Schritts gebunden sein (when: [von, bis])
+      const act = (this.labelSpec || []).filter((l) => !l.when || (this.t >= l.when[0] && this.t < l.when[1]));
+      const sig = this.step + ":" + act.map((l) => l.key).join(",");
+      if (sig !== this.labelSig) { this.labelSig = sig; this.onLabels(act); }
+    }
     this.proc.update(this.ctx, this.step, this.t, this.paused ? 0 : dt);
   }
 }
