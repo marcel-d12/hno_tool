@@ -23,13 +23,12 @@ zu kopieren. Alle Pfade sind relativ.
 - **3D-Kopf:** 328 echte anatomische Strukturen (Haut, Knochen, Muskeln, Gehirn, Nase, Rachen, Kehlkopf, Auge) aus
   BodyParts3D, dazu vereinfachte Ergänzungen für Mittel- und Innenohr, Mandeln, Nebenhöhlen, Luftwege und Stimmlippen.
   Drehen, zoomen, antippen.
-- **Ansichten:** Außen, Durchsicht, Muskeln, Skelett.
-- **Querschnitte:** seitlich, frontal oder von oben, mit Regler frei verschiebbar. Die Schnittflächen sind gefüllt und
-  nach Gewebe gefärbt (Knochen, Muskel, Gehirn, Weichteile), Hohlräume wie Nase, Rachen und Nebenhöhlen bleiben offen.
+- **Darstellung:** Muskeln mit Faserverlauf und Sehnen, Knochen mit Körnung und vorberechneter Tiefenschattierung,
+  die Haut als Glaskontur, weicher Auslauf am Hals. Ansichten: Anatomie, Skelett, Haut.
 - **Freie Eingabe:** „Zeig mir den Kehldeckel“ fliegt zur Struktur, färbt sie ein und blendet den Rest aus.
 - **Eingriffe:** Paukenröhrchen, Mandelentfernung, Nasenscheidewand, Nasennebenhöhlen, Stimmlippenpolyp. Je vier
-  Schritte: Normalzustand, Erkrankung, Eingriff, danach. Jeder Schritt läuft im passenden Querschnitt und ist direkt
-  am Modell beschriftet. Ein Satz wie „Der Patient bekommt links ein Paukenröhrchen“
+  Schritte: Normalzustand, Erkrankung, Eingriff, danach. Dabei werden Schichten abgetragen statt geschnitten: Verdeckendes blendet aus,
+  Knochen bleiben als Glaskontur, Hohlräume zeigen ihre Innenwand. Jeder Schritt ist direkt am Modell beschriftet. Ein Satz wie „Der Patient bekommt links ein Paukenröhrchen“
   startet die passende Animation.
 - **Sprachebene:** Umschalter zwischen Patientensprache und Fachsprache (lateinische Nomenklatur).
 - **Sprachen:** Deutsch, Englisch, Arabisch (rechts nach links), Ukrainisch, Russisch.

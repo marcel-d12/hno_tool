@@ -2,6 +2,7 @@
 // Jeder Schritt legt Kamera, Schnittebene, Beschriftungen und Sichtbarkeit fest und animiert eigene Hilfsobjekte
 // (Flüssigkeit, Röhrchen, Instrumente, Luft- und Schallteilchen).
 import * as THREE from "three";
+import { NECK_FADE } from "./viewer.js";
 import { ANCHOR, EAR, earFrame, septumGeometry, oralGeometry, tympanumGeometry, sinusFill, ostiumGeometry, blob } from "./extras.js";
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -92,6 +93,14 @@ function disposeCommon(ctx) {
 }
 const obj = (ctx, o) => { (ctx.objects || (ctx.objects = [])).push(o); o.visible = false; ctx.viewer.scene.add(o); return o; };
 const flow = (ctx, f) => { (ctx.flows || (ctx.flows = [])).push(f); return f; };
+// Schichten abtragen statt schneiden: alles aus, Knochen und Haut nur als Glaskontur, die genannten Teile voll sichtbar.
+// Hohlräume (Gehörgang, Nase, Mund …) zeigen dabei ihre Innenwand, man blickt von außen hinein.
+const peel = (ctx, show, more = {}) => {
+  const m = new Map([["*", "hide"], ["@bone", "ghost"], ["@skin", "glass"], ["@ear", "glass"]]);
+  for (const id of show) m.set(id, "show");
+  for (const [k, val] of Object.entries(more)) m.set(k, val);
+  return m;
+};
 const SAG = (x = 0.004) => ({ n: V(1, 0, 0), p: V(x, 1.57, 0.02) });           // linke Kopfhälfte bleibt, Blick von rechts
 const COR = (z) => ({ n: V(0, 0, -1), p: V(0, 1.57, z) });                      // hintere Hälfte bleibt, Blick von vorn
 
@@ -127,6 +136,10 @@ const grommet = {
     for (const k of ["DRUM", "MALLEUS", "INCUS", "STAPES"]) P.parts[k].mesh.position.set(0, 0, 0);
     P.parts.DRUM.mat.color.copy(P.parts.DRUM.base); P.parts.COCHLEA.mat.emissive.setHex(0); P.parts.TUBE.mat.color.copy(P.parts.TUBE.base);
     disposeCommon(ctx);
+  },
+  vis(ctx) {
+    const S = ctx.side;
+    return peel(ctx, [...ids(ctx.viewer, /^External ear$/), ...["CANAL", "TYMP", "TUBE", "DRUM", "MALLEUS", "INCUS", "STAPES", "COCHLEA", "CANALS", "NERVE", "TORUS"].map((k) => `X_${k}_${S}`)], { X_AIRWAY: "ghost" });
   },
   view(ctx, step) {
     const { F, s } = ctx.P;
@@ -218,6 +231,11 @@ const tonsillectomy = {
     [1, -1].forEach((s, i) => { const p = P.t[i]; p.mesh.remove(P.spots[i]); p.mesh.scale.setScalar(1); p.mesh.position.copy(ANCHOR.tonsil(s)); p.mat.color.copy(p.base); p.manual = false; p.mesh.visible = true; });
     disposeCommon(ctx);
   },
+  vis(ctx, step) {
+    const v = ctx.viewer, base = ["X_ORAL", "X_AIRWAY", "X_TONSIL_L", "X_TONSIL_R", "X_ARCH_L", "X_ARCH_R", "X_UVULA", ...ids(v, /^Tongue$/)];
+    // von der Seite mit allen Zähnen, von vorn ohne Schneide- und Eckzähne (sie stünden im Blick)
+    return peel(ctx, [...base, ...ids(v, step === 0 ? /^Left .*tooth/ : /molar tooth/)]);
+  },
   view(ctx, step) {
     if (step === 0) return { section: SAG(0.004), target: V(0, 1.536, 0.03), dir: V(-1, 0.06, 0.22), distance: 0.3 };
     return { section: COR(0.057), target: V(0, 1.535, 0.03), dir: V(0, 0.1, 1), distance: step === 2 ? 0.14 : 0.16 };
@@ -275,8 +293,12 @@ const septoplasty = {
     P.bend = -1; ctx.P = P;
   },
   dispose(ctx) { const P = ctx.P; ctx.viewer.setGeometry(P.septum, septumGeometry(0)); P.septum.mat.color.copy(P.septum.base); disposeCommon(ctx); },
+  vis(ctx) {
+    return peel(ctx, ["X_AIRWAY", "X_SEPTUM", "X_MIDCONCHA_L", "X_MIDCONCHA_R", "X_MAXSINUS_L", "X_MAXSINUS_R", ...ids(ctx.viewer, /inferior nasal concha/)], { "@nose": "ghost" });
+  },
   view(ctx, step) {
-    return { section: COR(0.052), target: V(0, 1.577, 0.052), dir: V(0.1, 0.16, 1), distance: step === 0 ? 0.2 : 0.14 };
+    if (step === 0) return { section: null, target: V(0, 1.577, 0.052), dir: V(0.1, 0.16, 1), distance: 0.2 };
+    return { section: null, target: V(0, 1.574, 0.05), dir: V(0.06, 0.85, 1), distance: 0.14 };    // schräg von oben: die Biegung ist als Linie zu sehen
   },
   labels(ctx, step) {
     const z = 0.052;
@@ -328,6 +350,10 @@ const fess = {
     const P = ctx.P;
     ctx.viewer.setGeometry(P.ost, ostiumGeometry(P.s)); P.sinus.mat.color.copy(P.sinus.base);
     disposeCommon(ctx);
+  },
+  vis(ctx) {
+    const LR = (k) => ["L", "R"].map((S) => `X_${k}_${S}`);
+    return peel(ctx, ["X_AIRWAY", "X_SEPTUM", ...LR("MIDCONCHA"), ...LR("MAXSINUS"), ...LR("OSTIUM"), ...LR("ETHMOID"), ...LR("FRONTSINUS"), ...ids(ctx.viewer, /inferior nasal concha/)], { "@nose": "ghost" });
   },
   view(ctx, step) {
     const s = ctx.P.s;
@@ -383,7 +409,11 @@ const vocal = {
     P.time = 0; ctx.P = P;
   },
   dispose(ctx) { const P = ctx.P; P.f[0].mesh.remove(P.polyp); P.f.forEach((p) => { p.mesh.rotation.y = 0; }); disposeCommon(ctx); },
-  vis(ctx, step) { return step === 0 ? null : hide(ctx.viewer, /^Epiglottis$|epiglottic|aryepiglott|cuneiform|Hyoid|thyrohyoid|^Tongue$/); },
+  vis(ctx, step) {
+    const v = ctx.viewer;
+    if (step === 0) return peel(ctx, ["X_AIRWAY", "X_VF_L", "X_VF_R", ...ids(v, /^Tongue$|^Trachea$|Epiglottis$|Cricoid|arytenoid cartilage|Hyoid bone|epiglottic ligament/)], Object.fromEntries(ids(v, /^Thyroid cartilage$|thyrohyoid|cricothyroid/).map((id) => [id, "ghost"])));
+    return peel(ctx, ["X_VF_L", "X_VF_R", ...ids(v, /^Thyroid cartilage$|Cricoid|arytenoid cartilage|^Trachea$/)]);
+  },
   view(ctx, step) {
     if (step === 0) return { section: SAG(0.0008), target: V(0, 1.497, 0.012), dir: V(-1, 0.08, 0.22), distance: 0.2 };
     return { section: AX, target: V(0, 1.4885, 0.0066), dir: V(0, 1, 0.42), distance: step === 0 ? 0.1 : 0.068 };
@@ -442,6 +472,7 @@ export class Player {
     const proc = PROCEDURES.find((p) => p.id === id);
     if (!proc) return;
     this.proc = proc; this.ctx = { viewer: this.viewer, side };
+    this.viewer.peel = true; NECK_FADE.set(1.4525, 1.46);      // Kehlkopf liegt im Auslauf: währenddessen nur ein schmaler Rand
     proc.setup(this.ctx);
     this.go(0);
   }
@@ -451,6 +482,7 @@ export class Player {
     this.step = Math.max(0, Math.min(3, step)); this.t = 0; this.paused = false;
     v.setFocus(null);
     const view = this.proc.view(this.ctx, this.step);
+    view.section = null;                 // Eingriffe laufen ohne Schnitt, Schichten werden abgetragen
     // neue Schnittebene fährt von außen herein
     if (!sameSection(view.section, this.sec)) this.sweep = view.section ? { t: 0 } : null;
     this.sec = view.section || null;
@@ -475,6 +507,7 @@ export class Player {
     this.proc.dispose(this.ctx);
     this.proc = null; this.ctx = null; this.sec = null; this.sweep = null; this.labelSpec = null;
     this.viewer.setSection(null);
+    this.viewer.peel = false; NECK_FADE.set(1.453, 1.482);
     this.viewer.setOverrides(null);
     this.onLabels && this.onLabels([]);
     if (!silent) this.onStep && this.onStep(null, 0);

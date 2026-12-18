@@ -31,7 +31,7 @@ const state = {
   level: pref.get("level", "patient"),
   card: null,          // { kind: "part"|"parts"|"proc"|"text", ... }
   busy: null,          // AbortController der laufenden KI-Anfrage
-  view: "outside",     // outside | xray | muscles | skeleton
+  view: "anatomy",     // anatomy | skeleton | outside
   cut: "off",          // off | side | front | top
   cutPos: 0.5,         // Lage des Schnitts, 0 bis 1
   labelSpec: [],       // Beschriftungen des laufenden Schritts
@@ -70,10 +70,9 @@ function applyLang() {
 // ---- Ansichten und freier Querschnitt -------------------------------------
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const VIEWS = {
+  anatomy: { off: ["brain"], xray: true },                       // Haut nur als Glaskontur
+  skeleton: { off: ["muscle", "brain", "eye"], xray: true },
   outside: { off: [] },
-  xray: { off: [], xray: true },
-  muscles: { off: ["skin"] },
-  skeleton: { off: ["skin", "muscle", "brain", "eye", "ear"] },
 };
 // n zeigt in die Hälfte, die stehen bleibt; a..b = Bereich des Reglers entlang der Achse
 const CUTS = {
@@ -114,11 +113,12 @@ function renderChips() {
   }));
   const mk = (label, on, fn) => { const b = document.createElement("button"); b.type = "button"; b.textContent = label; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); b.onclick = fn; return b; };
   const free = !player.active;
-  $("views").replaceChildren(...[["outside", "vOutside"], ["xray", "vXray"], ["muscles", "vMuscles"], ["skeleton", "vSkeleton"]].map(([id, key]) =>
+  $("views").replaceChildren(...[["anatomy", "vAnatomy"], ["skeleton", "vSkeleton"], ["outside", "vOutside"]].map(([id, key]) =>
     mk(t(key, L), free && state.view === id, () => { state.view = id; stopPlayer(); state.card && state.card.kind === "proc" && (state.card = null); renderCard(); applyView(); renderChips(); })));
   $("cuts").replaceChildren(...[["off", "cOff"], ["side", "cSide"], ["front", "cFront"], ["top", "cTop"]].map(([id, key]) =>
     mk(t(key, L), free && state.cut === id, () => setCut(id))));
   $("cutpos").hidden = !free || state.cut === "off";
+  $("h-cut").hidden = $("cuts").hidden = $("cutpos").hidden = true;      // Schnitte sind vorerst aus der Oberfläche genommen
 }
 
 // ---- Karte ----------------------------------------------------------------
@@ -202,17 +202,6 @@ function selectParts(ids, { isolate = true, fly = true, text = "", label = "", t
 function showRegion(region, side) {
   const L = state.lang;
   let ids = [], title = "";
-  if (region === "sinuses") {
-    // am verständlichsten im Frontalschnitt
-    const z = 0.05, c = CUTS.front;
-    tts.cancelPending();
-    state.cut = "front"; state.cutPos = (z - c.a) / (c.b - c.a); $("cutpos").value = Math.round(state.cutPos * 1000);
-    stopPlayer(); viewer.setFocus(null);
-    viewer.flyTo({ target: V3(0, 1.585, z), dir: V3(0.1, 0.1, 1), distance: 0.3 * viewer.narrowFactor() });
-    state.card = { kind: "text", title: t("xSinuses", L), label: t("cut", L), text: "" };
-    renderCard(); renderChips(); tts.speak(state.card.title, L);
-    return true;
-  }
   if (region === "ear") { const S = side || "R"; ids = EXTRA_SETS.ear(S); title = t("xEar", L) + ` (${t(S === "L" ? "left" : "right", L)})`; }
   else if (region === "sinuses") { ids = EXTRA_SETS.sinuses; title = t("xSinuses", L); }
   else if (region === "tonsils") { ids = EXTRA_SETS.tonsils; title = t("xTonsils", L); }
@@ -317,7 +306,7 @@ $("lang").value = state.lang;
 $("lang").onchange = () => { state.lang = $("lang").value; pref.set("lang", state.lang); applyLang(); if (state.card && state.card.kind === "proc") speakStep(); else tts.cancelPending(); };
 for (const b of $("level").children) b.onclick = () => { state.level = b.dataset.level; pref.set("level", state.level); applyLang(); if (state.card && state.card.kind === "proc") speakStep(); };
 $("mute").onclick = () => { tts.muted = !tts.muted; pref.set("mute", tts.muted ? "1" : "0"); if (tts.muted) tts.stop(); applyLang(); if (!tts.muted && state.card && state.card.kind === "proc") speakStep(); };
-$("reset").onclick = () => { state.view = "outside"; state.cut = "off"; viewer.extraOn.clear(); clearAll(); };
+$("reset").onclick = () => { state.view = "anatomy"; state.cut = "off"; viewer.extraOn.clear(); clearAll(); };
 $("cutpos").oninput = () => { state.cutPos = $("cutpos").value / 1000; applyView(); };
 $("close").onclick = () => clearAll({ keepCamera: !player.active });
 $("prev").onclick = () => player.go(player.step - 1);
@@ -340,7 +329,7 @@ window.addEventListener("resize", () => renderCard());
 // ---- Start ----------------------------------------------------------------
 applyLang();
 viewer.load("./models/", (p) => { $("loader-bar").style.width = Math.round(p * 100) + "%"; }).then(() => {
-  addExtras(viewer); viewer.apply();
+  addExtras(viewer); applyView();
   $("loader").classList.add("gone");
   setStatus(t("hint", state.lang));
   window.ready = true;

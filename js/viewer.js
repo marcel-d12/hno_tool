@@ -52,6 +52,92 @@ const tissueOf = (name, group) => { for (const [re, t] of BY_NAME) if (re.test(n
 const FLAT_IN_SECTION = new Set(["bone", "muscle", "brain", "cartilage", "ligament", "gland", "softmuscle"]);
 const HIGHLIGHT = new THREE.Color(0xffb000);
 
+// ---- Oberflächen: Muskelfasern, Knochenstruktur, Tiefenschattierung, Glaskontur, weicher Halsauslauf ----
+const FIBRE = new Set(["muscle", "softmuscle"]);
+const GRAIN = new Set(["bone", "tooth", "ossicle", "cartilage"]);
+export const NECK_FADE = new THREE.Vector2(1.453, 1.482);
+// Hauptachse eines Netzes (Faserrichtung eines Muskels) über die Kovarianz der Punkte
+function mainAxis(geo) {
+  const p = geo.attributes.position, n = p.count, c = new THREE.Vector3();
+  for (let i = 0; i < n; i++) c.add(new THREE.Vector3().fromBufferAttribute(p, i));
+  c.multiplyScalar(1 / n);
+  const m = [0, 0, 0, 0, 0, 0];
+  for (let i = 0; i < n; i++) { const x = p.getX(i) - c.x, y = p.getY(i) - c.y, z = p.getZ(i) - c.z; m[0] += x * x; m[1] += x * y; m[2] += x * z; m[3] += y * y; m[4] += y * z; m[5] += z * z; }
+  let a = new THREE.Vector3(0.3, 1, 0.2).normalize();
+  for (let k = 0; k < 24; k++) a.set(m[0] * a.x + m[1] * a.y + m[2] * a.z, m[1] * a.x + m[3] * a.y + m[4] * a.z, m[2] * a.x + m[4] * a.y + m[5] * a.z).normalize();
+  let half = 1e-4;
+  for (let i = 0; i < n; i++) half = Math.max(half, Math.abs((p.getX(i) - c.x) * a.x + (p.getY(i) - c.y) * a.y + (p.getZ(i) - c.z) * a.z));
+  return { axis: a, center: c, half };
+}
+const GLSL_PARS = /* glsl */`
+uniform float uKind; uniform float uRim; uniform vec3 uAxis; uniform vec3 uCenter; uniform float uHalf; uniform vec2 uFade;
+varying vec3 vObj; varying float vWorldY; varying float vOcc;
+float h13(vec3 p){ p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+float vnoise(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(h13(i), h13(i + vec3(1,0,0)), f.x), mix(h13(i + vec3(0,1,0)), h13(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(h13(i + vec3(0,0,1)), h13(i + vec3(1,0,1)), f.x), mix(h13(i + vec3(0,1,1)), h13(i + vec3(1,1,1)), f.x), f.y), f.z); }
+`;
+const GLSL_COLOR = /* glsl */`
+float hB = 0.0;
+{
+  // weicher Auslauf am Hals statt harter Kante
+  float fd = smoothstep(uFade.x, uFade.y, vWorldY);
+  if (fd < 0.999 && fd <= fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard;
+  if (uKind > 0.5 && uKind < 1.5) {
+    // Muskel: Faserbündel entlang der Hauptachse, zu den Enden hin helle Sehne
+    vec3 q = vObj - uCenter; float a = dot(q, uAxis); vec3 pr = q - a * uAxis;
+    vec3 e1 = normalize(cross(uAxis, abs(uAxis.y) < 0.9 ? vec3(0,1,0) : vec3(1,0,0))), e2 = cross(uAxis, e1);
+    vec3 c1 = vec3(dot(pr, e1) * 1100.0, dot(pr, e2) * 1100.0, a * 38.0);
+    float n1 = vnoise(c1), n2 = vnoise(c1 * vec3(2.9, 2.9, 1.7) + 7.3), n0 = vnoise(vec3(dot(pr, e1), dot(pr, e2), a * 0.2) * 260.0);
+    float hgt = n1 * 0.6 + n2 * 0.4;
+    float att = clamp(1.25 - (fwidth(c1.x) + fwidth(c1.y)) * 0.55, 0.0, 1.0);
+    float tend = smoothstep(0.66, 0.97, abs(a) / uHalf + (n0 - 0.5) * 0.22);
+    diffuseColor.rgb *= mix(1.0, mix(0.62, 1.16, hgt), att) * mix(0.9, 1.08, n0);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.88, 0.80) * mix(0.9, 1.05, hgt), tend * 0.82);
+    hB = hgt * att * 0.00055;
+  } else if (uKind > 1.5) {
+    // Knochen und Knorpel: feine Körnung und leichte Farbwolken
+    float n1 = vnoise(vObj * 520.0), n2 = vnoise(vObj * 1700.0), n0 = vnoise(vObj * 55.0);
+    float att = clamp(1.25 - fwidth(vObj.x * 520.0) * 0.6, 0.0, 1.0);
+    diffuseColor.rgb *= mix(1.0, mix(0.93, 1.04, n1 * 0.6 + n2 * 0.4), att) * mix(vec3(0.95, 0.93, 0.88), vec3(1.03, 1.02, 1.0), n0);
+    hB = (n1 * 0.7 + n2 * 0.3) * att * 0.00016;
+  }
+  // vorberechnete Tiefenschattierung: Ritzen und Höhlen werden dunkler und wärmer
+  float ao = 1.0 - vOcc;
+  diffuseColor.rgb *= mix(vec3(0.22, 0.14, 0.11), vec3(1.0), ao * ao * 0.6 + ao * 0.4);
+}
+`;
+const GLSL_BUMP = /* glsl */`
+if (hB != 0.0) {
+  vec3 sp = -vViewPosition; vec3 dpx = dFdx(sp), dpy = dFdy(sp); float dhx = dFdx(hB), dhy = dFdy(hB);
+  vec3 r1 = cross(dpy, normal), r2 = cross(normal, dpx); float det = dot(dpx, r1);
+  normal = normalize(abs(det) * normal - sign(det) * (dhx * r1 + dhy * r2));
+}
+`;
+const GLSL_RIM = /* glsl */`
+if (uRim > 0.0) {
+  float fr = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 3.0);
+  gl_FragColor = vec4(mix(gl_FragColor.rgb, vec3(0.86, 0.91, 0.96), 0.6), (0.02 + 0.62 * fr) * uRim);
+}
+`;
+function decorate(mat, part) {
+  const kind = FIBRE.has(part.tissue) ? 1 : GRAIN.has(part.tissue) ? 2 : 0;
+  part.u = { uKind: { value: kind }, uRim: { value: 0 }, uAxis: { value: new THREE.Vector3(0, 1, 0) }, uCenter: { value: new THREE.Vector3() }, uHalf: { value: 1 }, uFade: { value: NECK_FADE } };
+  if (kind === 1) { const f = mainAxis(part.mesh.geometry); part.u.uAxis.value.copy(f.axis); part.u.uCenter.value.copy(f.center); part.u.uHalf.value = f.half; }
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, part.u);
+    sh.vertexShader = sh.vertexShader
+      .replace("#include <common>", "#include <common>\nattribute float occ; varying vec3 vObj; varying float vWorldY; varying float vOcc;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvObj = position; vOcc = occ; vWorldY = (modelMatrix * vec4(position, 1.0)).y;");
+    sh.fragmentShader = sh.fragmentShader
+      .replace("#include <common>", "#include <common>\n" + GLSL_PARS)
+      .replace("#include <color_fragment>", "#include <color_fragment>\n" + GLSL_COLOR)
+      .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n" + GLSL_BUMP)
+      .replace("#include <dithering_fragment>", "#include <dithering_fragment>\n" + GLSL_RIM);
+  };
+  mat.customProgramCacheKey = () => "anat1";
+}
+
 export class Viewer {
   constructor(canvas, labelLayer) {
     this.canvas = canvas;
@@ -140,6 +226,10 @@ export class Viewer {
       geo.computeVertexNormals();
       geo.computeBoundingSphere();
       geo.computeBoundingBox();
+      if (p.ao !== undefined && p.name !== "Tongue") {
+        const occ = new Uint8Array(p.v); for (let i = 0; i < p.v; i++) occ[i] = 255 - bin[p.ao + i];
+        geo.setAttribute("occ", new THREE.BufferAttribute(occ, 1, true));
+      }
       const part = this.addPart({ id: p.id, name: p.name, group: p.group, geometry: geo, open: !!p.o });
       if (p.c) part.capOnly = true;
       if (p.group === "brain") part.nameKey = /cerebell/i.test(p.name) ? "cerebellum" : /pons|medulla|midbrain|mesenceph|peduncle|tectum|tegment|collicul|olive|pyramid/i.test(p.name) ? "brainstem" : "brain";
@@ -164,6 +254,7 @@ export class Viewer {
       id, name, group, mesh, mat, tissue: tk, base: new THREE.Color(T.color), cutColor: T.cut, inner: !!T.inner, extra, open, lumen, alpha: T.alpha ?? alpha, noClip, state: "",
       side: /^Left | of left |left /i.test(name) ? "L" : /^Right | of right |right /i.test(name) ? "R" : "",
     };
+    decorate(mat, part);
     this.parts.set(id, part);
     return part;
   }
@@ -204,14 +295,16 @@ export class Viewer {
 
   stateOf(part) {
     const ov = this.overrides.get(part.id) ?? this.overrides.get("@" + part.group) ?? (this.overrides.size ? this.overrides.get("*") : undefined);
+    if (part.helper) return "show";
     if (this.focus && this.focus.has(part.id)) return "focus";
+    if (this.peel && part.hideInSection) return "hide";       // durch vereinfachte Ergänzungen ersetzt
     if (ov) return ov;
     if (this.section && part.hideInSection) return "hide";
     if (part.lumen) return this.section ? "show" : this.extraOn.has(part.id) ? "show" : "hide";
     const on = part.extra ? this.extraOn.has(part.id) || this.section && part.auto : this.layer[part.group];
     if (!on || this.filter && this.filter(part) === false) return "hide";
-    if (this.focus && this.isolate) return part.group === "bone" ? "ghost" : "faint";
-    if (part.group === "skin" || part.id === this.earId) return this.xray || this.focus && !this.section ? "glass" : "show";   // Auswahl unter der Haut sichtbar machen
+    if (this.focus && this.isolate) return part.group === "bone" ? "ghost" : part.group === "skin" ? "glass" : "hide";
+    if (part.group === "skin" || part.group === "ear" && !part.extra) return this.xray || this.focus && !this.section ? "glass" : "show";   // Auswahl unter der Haut sichtbar machen
     return "show";
   }
 
@@ -235,22 +328,25 @@ export class Viewer {
       m.color.copy(part.base);
       part.mesh.renderOrder = 0;
       m.side = THREE.DoubleSide;
+      part.u.uRim.value = 0;
       const a = part.alpha ?? 1;
       let solid = false;
       if (s === "show" || s === "focus") {
         if (part.lumen) {
           // im Schnitt: nur die Innenwand; sonst: durchscheinender Raum
-          if (this.section) { m.side = THREE.BackSide; m.transparent = false; m.opacity = 1; m.depthWrite = true; }
+          if (this.section || this.peel || s === "focus") { m.side = THREE.BackSide; m.transparent = false; m.opacity = 1; m.depthWrite = true; }
           else { m.transparent = true; m.opacity = 0.42; m.depthWrite = false; part.mesh.renderOrder = 4; m.color.setHex(0x9fd0ee); }
         } else {
           m.transparent = a < 1; m.opacity = a; m.depthWrite = a === 1; if (a < 1) part.mesh.renderOrder = 4;
           solid = a === 1;
         }
-        if (s === "focus" && part.group !== "skin") { if (!part.extra) m.color.copy(HIGHLIGHT); m.emissive.setHex(part.extra ? 0x241406 : 0x4a2a00); }
+        if (s === "focus" && part.group !== "skin") { if (!part.extra && !this.isolate) m.color.copy(HIGHLIGHT); m.emissive.setHex(part.extra ? 0x241406 : 0x4a2a00); }
       }
-      else if (s === "glass") { m.transparent = true; m.opacity = 0.2; m.depthWrite = false; part.mesh.renderOrder = 6; }
-      else if (s === "ghost") { m.transparent = true; m.opacity = 0.07; m.depthWrite = false; part.mesh.renderOrder = 1; }
-      else if (s === "faint") { m.transparent = true; m.opacity = 0.025; m.depthWrite = false; part.mesh.renderOrder = 1; }
+      else if (s === "glass" || s === "ghost" || s === "faint") {
+        // Glaskontur: nur der Umriss schimmert, die Fläche bleibt durchsichtig
+        m.transparent = true; m.opacity = 1; m.depthWrite = false; m.side = THREE.FrontSide;
+        part.mesh.renderOrder = s === "glass" ? 6 : 1; part.u.uRim.value = s === "glass" ? 0.85 : s === "ghost" ? 0.7 : 0.3;
+      }
       else if (s === "soft") { m.transparent = true; m.opacity = 0.32; m.depthWrite = false; part.mesh.renderOrder = 3; }
       const capped = this.section && !part.open && !part.noClip && (part.lumen ? s === "show" || s === "focus" : solid);
       if (capped && !part.lumen) m.side = THREE.FrontSide;      // das Innere ist von der Schnittfläche verdeckt

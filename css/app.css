@@ -133,3 +133,4 @@ select { padding: 0 12px; font-weight: 600; font-size: 14px; }
 .label.hot i, .label.hot b { background: var(--accent); }
 @media (max-width: 860px) { .label span { font-size: 12.5px; padding: 2px 7px; } }
 #cutpos { width: 100%; margin: 10px 0 2px; accent-color: var(--accent); height: 28px; }
+[hidden] { display: none !important; }

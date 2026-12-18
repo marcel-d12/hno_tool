@@ -106,6 +106,89 @@ for (const p of sel) {
   for (let i = 0; i < np.length; i += 3) for (let a = 0; a < 3; a++) { min[a] = Math.min(min[a], np[i + a]); max[a] = Math.max(max[a], np[i + a]); }
   meshes.push({ p, np, ni, cut });
 }
+
+// ---- Tiefenschattierung (Ambient Occlusion) je Vertex vorberechnen -------------------------------
+// Strahlen über der Oberfläche: je mehr Nachbargeometrie in der Nähe, desto dunkler. Gibt Knochen und Muskeln Tiefe.
+{
+  const t0 = Date.now();
+  const CELL = 0.006, TMAX = 0.022, RAYS = 20;
+  const gmin = min.map((v) => v - 0.03), dims = max.map((v, a) => Math.ceil((v + 0.03 - gmin[a]) / CELL) + 1);
+  const layerOf = (m) => { const g = groupOf(m.p); const n = m.p.name.toLowerCase(); return m.capOnly || g === 'skin' ? 'skin' : g === 'brain' ? 'brain' : g === 'bone' || g === 'nose' || /tooth/.test(n) ? 'hard' : 'soft'; };
+  const makeGrid = (list) => {
+    let nt = 0; for (const m of list) nt += m.ni.length / 3;
+    const T = new Float32Array(nt * 9); let k = 0;
+    for (const m of list) for (let i = 0; i < m.ni.length; i++) { const v = m.ni[i] * 3; T[k++] = m.np[v]; T[k++] = m.np[v + 1]; T[k++] = m.np[v + 2]; }
+    const cells = new Map();
+    const ci = (x, a) => Math.max(0, Math.min(dims[a] - 1, Math.floor((x - gmin[a]) / CELL)));
+    for (let t = 0; t < nt; t++) {
+      const o = t * 9; const lo = [0, 0, 0], hi = [0, 0, 0];
+      for (let a = 0; a < 3; a++) { lo[a] = ci(Math.min(T[o + a], T[o + 3 + a], T[o + 6 + a]), a); hi[a] = ci(Math.max(T[o + a], T[o + 3 + a], T[o + 6 + a]), a); }
+      for (let x = lo[0]; x <= hi[0]; x++) for (let y = lo[1]; y <= hi[1]; y++) for (let z = lo[2]; z <= hi[2]; z++) {
+        const key = (x * dims[1] + y) * dims[2] + z; let c = cells.get(key); if (!c) cells.set(key, c = []); c.push(t);
+      }
+    }
+    return { T, cells };
+  };
+  // nächster Treffer entlang des Strahls (bis TMAX), sonst Infinity
+  const trace = (G, ox, oy, oz, dx, dy, dz) => {
+    const { T, cells } = G; let best = Infinity;
+    const steps = Math.ceil(TMAX / (CELL * 0.5)); let last = -1;
+    for (let s = 0; s <= steps; s++) {
+      const tt = Math.min(TMAX, s * CELL * 0.5);
+      const cx = Math.floor((ox + dx * tt - gmin[0]) / CELL), cy = Math.floor((oy + dy * tt - gmin[1]) / CELL), cz = Math.floor((oz + dz * tt - gmin[2]) / CELL);
+      const key = (cx * dims[1] + cy) * dims[2] + cz; if (key === last) continue; last = key;
+      const c = cells.get(key); if (!c) continue;
+      for (let j = 0; j < c.length; j++) {
+        const o = c[j] * 9;
+        const ax = T[o], ay = T[o + 1], az = T[o + 2], e1x = T[o + 3] - ax, e1y = T[o + 4] - ay, e1z = T[o + 5] - az, e2x = T[o + 6] - ax, e2y = T[o + 7] - ay, e2z = T[o + 8] - az;
+        const hx = dy * e2z - dz * e2y, hy = dz * e2x - dx * e2z, hz = dx * e2y - dy * e2x;
+        const det = e1x * hx + e1y * hy + e1z * hz; if (det > -1e-14 && det < 1e-14) continue;
+        const f = 1 / det, sx = ox - ax, sy = oy - ay, sz = oz - az;
+        const u = f * (sx * hx + sy * hy + sz * hz); if (u < 0 || u > 1) continue;
+        const qx = sy * e1z - sz * e1y, qy = sz * e1x - sx * e1z, qz = sx * e1y - sy * e1x;
+        const v = f * (dx * qx + dy * qy + dz * qz); if (v < 0 || u + v > 1) continue;
+        const t = f * (e2x * qx + e2y * qy + e2z * qz);
+        if (t > 1e-5 && t < best) best = t;
+      }
+      if (best <= tt + CELL * 0.5) break;
+    }
+    return best < TMAX ? best : Infinity;
+  };
+  const by = { hard: [], soft: [], brain: [], skin: [] };
+  for (const m of meshes) by[layerOf(m)].push(m);
+  const grids = { hard: makeGrid(by.hard), soft: makeGrid([...by.hard, ...by.soft]), brain: makeGrid(by.brain), skin: makeGrid(by.skin.filter((m) => !m.capOnly)) };
+  // feste Richtungen auf der Halbkugel (kosinusgewichtet)
+  const dirs = []; for (let i = 0; i < RAYS; i++) { const r = Math.sqrt((i + 0.5) / RAYS), ph = i * 2.399963; dirs.push([r * Math.cos(ph), r * Math.sin(ph), Math.sqrt(1 - r * r)]); }
+  for (const m of meshes) {
+    const { np, ni } = m, vc = np.length / 3, N = new Float32Array(np.length);
+    for (let i = 0; i < ni.length; i += 3) {
+      const a = ni[i] * 3, b = ni[i + 1] * 3, c = ni[i + 2] * 3;
+      const ux = np[b] - np[a], uy = np[b + 1] - np[a + 1], uz = np[b + 2] - np[a + 2], vx = np[c] - np[a], vy = np[c + 1] - np[a + 1], vz = np[c + 2] - np[a + 2];
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      for (const k of [a, b, c]) { N[k] += nx; N[k + 1] += ny; N[k + 2] += nz; }
+    }
+    const ao = new Uint8Array(vc); const G = grids[layerOf(m)];
+    for (let v = 0; v < vc; v++) {
+      if (m.capOnly) { ao[v] = 255; continue; }
+      let nx = N[v * 3], ny = N[v * 3 + 1], nz = N[v * 3 + 2]; const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
+      // Basis um die Normale
+      let tx = Math.abs(nx) < 0.9 ? 0 : 1, ty = Math.abs(nx) < 0.9 ? -nz : 0, tz = Math.abs(nx) < 0.9 ? ny : 0;
+      if (Math.abs(nx) >= 0.9) { tx = -nz; ty = 0; tz = nx; }
+      const tl = Math.hypot(tx, ty, tz) || 1; tx /= tl; ty /= tl; tz /= tl;
+      const bx = ny * tz - nz * ty, bY = nz * tx - nx * tz, bz = nx * ty - ny * tx;
+      const ox = np[v * 3] + nx * 0.0007, oy = np[v * 3 + 1] + ny * 0.0007, oz = np[v * 3 + 2] + nz * 0.0007;
+      let occ = 0;
+      for (const d of dirs) {
+        const dx = tx * d[0] + bx * d[1] + nx * d[2], dy = ty * d[0] + bY * d[1] + ny * d[2], dz = tz * d[0] + bz * d[1] + nz * d[2];
+        const t = trace(G, ox, oy, oz, dx, dy, dz);
+        if (t < Infinity) occ += 1 - t / TMAX;
+      }
+      ao[v] = Math.round(255 * Math.max(0, 1 - 1.15 * occ / RAYS));
+    }
+    m.ao = ao;
+  }
+  console.log('Schattierung berechnet in', ((Date.now() - t0) / 1000).toFixed(0), 's');
+}
 const scale = max.map((m, a) => (m - min[a]) / 65535);
 const bufs = []; let offset = 0; const parts = [];
 const push = (buf) => { const pad = (4 - (offset % 4)) % 4; if (pad) { bufs.push(Buffer.alloc(pad)); offset += pad; } const o = offset; bufs.push(buf); offset += buf.length; return o; };
@@ -135,14 +218,15 @@ function closeMesh(q, ni, onlyCheck = false) {
   }
   return extra;
 }
-for (const { p, np, ni, cut, capOnly } of meshes) {
+for (const { p, np, ni, cut, capOnly, ao } of meshes) {
   let q = new Uint16Array(np.length);
   for (let i = 0; i < np.length; i++) q[i] = Math.round((np[i] - min[i % 3]) / scale[i % 3]);
   if (cut) { const extra = closeMesh(q, ni); if (extra) { const q2 = new Uint16Array(q.length + extra.length); q2.set(q); q2.set(extra, q.length); q = q2; console.log('geschlossen:', p.name, extra.length / 3, 'Schleifen'); } }
   const vc = q.length / 3;
+  const aoFull = new Uint8Array(vc).fill(255); aoFull.set(ao.subarray(0, Math.min(ao.length, vc)));   // Verschlusspunkte am Hals bleiben hell
   const open = closeMesh(q, ni, true) > 0;   // offene Netze (Membranen) bekommen keine Schnittfläche
   const ia = vc > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
-  parts.push({ id: p.id, name: p.name, fma: p.conceptId, group: groupOf(p), v: vc, i: ni.length, po: push(Buffer.from(q.buffer)), io: push(Buffer.from(ia.buffer)), w: vc > 65535 ? 4 : 2, ...(open ? { o: 1 } : {}), ...(capOnly ? { c: 1 } : {}) });
+  parts.push({ id: p.id, name: p.name, fma: p.conceptId, group: groupOf(p), v: vc, i: ni.length, po: push(Buffer.from(q.buffer)), io: push(Buffer.from(ia.buffer)), w: vc > 65535 ? 4 : 2, ao: push(Buffer.from(aoFull.buffer)), ...(open ? { o: 1 } : {}), ...(capOnly ? { c: 1 } : {}) });
 }
 fs.mkdirSync(out, { recursive: true });
 fs.writeFileSync(new URL('head.bin', out), Buffer.concat(bufs));
