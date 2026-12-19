@@ -171,9 +171,22 @@ const AIRWAY = [
 export const airwayGeometry = (a = 0, b = AIRWAY.length - 1) => sweep(AIRWAY.slice(a, b + 1), X, { rings: a === 0 && b === AIRWAY.length - 1 ? 110 : Math.max(24, (b - a) * 9), seg: 30 });
 // Mundhöhle: open = 0 Ruhelage (schmaler Spalt über der Zunge) … 1 Zunge heruntergedrückt
 export function oralGeometry(open = 0) {
-  const st = [[0.086, 1.5435, 1.5395, 0.012, 0.003], [0.074, 1.5515, 1.5455, 0.017, 0.011], [0.056, 1.553, 1.546, 0.0195, 0.016], [0.038, 1.553, 1.546, 0.0195, 0.0165], [0.022, 1.552, 1.543, 0.0175, 0.014], [0.008, 1.549, 1.537, 0.014, 0.008]]
+  // Boden folgt dem geöffneten Unterkiefer (vorn weit, hinten wenig) und der heruntergedrückten Zunge
+  const st = [[0.086, 1.5435, 1.5395, 0.012, 0.032], [0.074, 1.5515, 1.5455, 0.017, 0.03], [0.056, 1.553, 1.546, 0.0195, 0.025], [0.038, 1.553, 1.546, 0.0195, 0.02], [0.022, 1.552, 1.543, 0.0175, 0.015], [0.008, 1.549, 1.537, 0.014, 0.008]]
     .map(([z, roof, floor, w, drop]) => { const f = floor - drop * open; return { c: V(0, (roof + f) / 2, z), h: (roof - f) / 2, w, taper: 0 }; });
   return sweep(st, X, { rings: 30, seg: 26, pow: 2.8 });
+}
+
+// Lippen als geschlossener Ring um den Mund; open = 0 geschlossen … 1 weit geöffnet (Unterlippe folgt dem Unterkiefer)
+export function lipGeometry(open = 0) {
+  const L = (y0, z0, y1, z1) => [y0 + (y1 - y0) * open, z0 + (z1 - z0) * open];
+  const up = [[0, 1.5385, 0.0915], [0.012, 1.5378, 0.0885], [0.021, 1.5362, 0.081]];
+  const [cy, cz] = L(1.535, 0.0745, 1.521, 0.07), [my, mz] = L(1.5325, 0.083, 1.5045, 0.069), [by, bz] = L(1.532, 0.0905, 1.5005, 0.0715);
+  const half = [...up, [0.0255 - 0.002 * open, cy, cz], [0.016, my, mz], [0, by, bz]];
+  const pts = [...half, ...half.slice(1, -1).reverse().map(([x, y, z]) => [-x, y, z])].map(([x, y, z]) => V(x, y, z));
+  const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true, "centripetal"), 96, 0.0042, 14, true);
+  g.computeVertexNormals();
+  return g;
 }
 
 // Nasenscheidewand als Platte; bend (Meter) wölbt sie zur linken Seite des Patienten

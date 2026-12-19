@@ -3,7 +3,7 @@
 // (Flüssigkeit, Röhrchen, Instrumente, Luft- und Schallteilchen).
 import * as THREE from "three";
 import { NECK_FADE } from "./viewer.js";
-import { ANCHOR, EAR, airwayGeometry, earFrame, earGeo, tubeGeometry, septumGeometry, oralGeometry, tympanumGeometry, sinusFill, ostiumGeometry, blob } from "./extras.js";
+import { ANCHOR, EAR, airwayGeometry, earFrame, earGeo, tubeGeometry, septumGeometry, oralGeometry, lipGeometry, tympanumGeometry, sinusFill, ostiumGeometry, blob } from "./extras.js";
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const ease = (t) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
@@ -19,6 +19,38 @@ function rod(radius, length, color, metal = true) {
   const g = new THREE.CylinderGeometry(radius, radius * 1.6, length, 16);
   g.translate(0, length / 2, 0);
   return new THREE.Mesh(g, mat(color, { metal, rough: 0.3 }));
+}
+// Fasszange: Schaft mit zwei feinen Branchen, Ursprung an der Spitze. grip(o, k): 0 geschlossen … 1 offen
+function forceps(length = 0.12, r = 0.0006, jaw = 0.009) {
+  const g = new THREE.Group(), steel = mat(0xc9d1d9, { metal: true, rough: 0.25 });
+  for (const k of [1, -1]) {
+    const j = new THREE.CylinderGeometry(r * 0.35, r * 0.7, jaw, 8); j.translate(0, jaw / 2, 0);
+    const m = new THREE.Mesh(j, steel); m.userData.k = k; g.add(m);
+  }
+  const sh = new THREE.CylinderGeometry(r, r * 1.5, length, 14); sh.translate(0, jaw + length / 2, 0); g.add(new THREE.Mesh(sh, steel));
+  const hd = new THREE.CylinderGeometry(r * 2.6, r * 2.6, length * 0.25, 14); hd.translate(0, jaw + length * 1.1, 0); g.add(new THREE.Mesh(hd, mat(0x5d6873, { rough: 0.6 })));
+  g.userData.jaw = jaw; grip(g, 0);
+  return g;
+}
+function grip(g, k) { for (const m of g.children) if (m.userData.k) { m.rotation.z = m.userData.k * (0.05 + 0.22 * k); m.position.x = -m.userData.k * Math.sin(0.05 + 0.22 * k) * g.userData.jaw; } }
+// Elevatorium / Dissektor: Schaft mit flacher, leicht gebogener Spitze
+function spatula(length = 0.12, r = 0.0007) {
+  const g = new THREE.Group(), steel = mat(0xc9d1d9, { metal: true, rough: 0.25 });
+  const tip = new THREE.SphereGeometry(1, 16, 12); tip.scale(r * 2.2, 0.0045, r * 0.6); tip.translate(0, 0.004, 0); g.add(new THREE.Mesh(tip, steel));
+  const sh = new THREE.CylinderGeometry(r, r * 1.5, length, 14); sh.translate(0, 0.007 + length / 2, 0); g.add(new THREE.Mesh(sh, steel));
+  const hd = new THREE.CylinderGeometry(r * 2.6, r * 2.6, length * 0.25, 14); hd.translate(0, 0.007 + length * 1.1, 0); g.add(new THREE.Mesh(hd, mat(0x5d6873, { rough: 0.6 })));
+  return g;
+}
+// Endoskop: dunkler Schaft mit Linse und Lichtkegel nach vorn
+function endoscope(length = 0.14, r = 0.0014) {
+  const g = new THREE.Group();
+  const sh = new THREE.CylinderGeometry(r, r, length, 18); sh.translate(0, length / 2, 0); g.add(new THREE.Mesh(sh, mat(0x39424c, { metal: true, rough: 0.35 })));
+  const ring = new THREE.CylinderGeometry(r * 1.05, r * 1.05, 0.0012, 18); ring.translate(0, 0.0006, 0); g.add(new THREE.Mesh(ring, mat(0xdfe5ea, { metal: true, rough: 0.2 })));
+  const lens = new THREE.Mesh(new THREE.CircleGeometry(r * 0.7, 18), new THREE.MeshBasicMaterial({ color: 0xfff6c0, toneMapped: false, side: THREE.DoubleSide })); lens.rotation.x = Math.PI / 2; lens.position.y = -0.00005; g.add(lens);
+  const cone = new THREE.ConeGeometry(0.0085, 0.02, 28, 1, true); cone.translate(0, -0.01, 0);
+  g.add(new THREE.Mesh(cone, new THREE.MeshBasicMaterial({ color: 0xfff0b0, transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, toneMapped: false })));
+  const eye = new THREE.CylinderGeometry(r * 3, r * 2.2, 0.02, 18); eye.translate(0, length + 0.01, 0); g.add(new THREE.Mesh(eye, mat(0x20262c, { rough: 0.5 })));
+  return g;
 }
 function placeRod(mesh, tip, from, back = 0) {
   const dir = from.clone().sub(tip).normalize();
@@ -239,13 +271,27 @@ const grommet = {
 // ---------------------------------------------------------------------------
 // 2. Mandelentfernung
 // Zunge herunterdrücken (wie mit dem Spatel): in der Höhe stauchen, Unterkante bleibt
-function pressTongue(P, k) { const sy = 1 - 0.42 * k; P.tongue.mesh.scale.y = sy; P.tongue.mesh.position.y = 1.508 * (1 - sy); }
+// Mund öffnen: Unterkiefer mit Zähnen und Zahnfleisch dreht um das Kiefergelenk, die Zunge geht mit und wird flach gedrückt
+const JAW_PIVOT = V(0, 1.58, -0.005), JAW_MAX = 0.36;
+function openJaw(P, k) {
+  const q = new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), JAW_MAX * k);
+  const off = JAW_PIVOT.clone().sub(JAW_PIVOT.clone().applyQuaternion(q));
+  for (const p of P.jaw) { p.mesh.quaternion.copy(q); p.mesh.position.copy(off); }
+  const sy = 1 - 0.34 * k, m = P.tongue.mesh;
+  m.matrixAutoUpdate = k === 0;
+  if (k === 0) { m.position.set(0, 0, 0); m.quaternion.identity(); m.scale.set(1, 1, 1); m.updateMatrix(); return; }
+  m.matrix.makeTranslation(off.x, off.y, off.z).multiply(new THREE.Matrix4().makeRotationFromQuaternion(q))
+    .multiply(new THREE.Matrix4().makeTranslation(0, 1.508 * (1 - sy), 0)).multiply(new THREE.Matrix4().makeScale(1, sy, 1));
+  m.matrixWorldNeedsUpdate = true;
+}
 const tonsillectomy = {
   id: "tonsillectomy",
   setup(ctx) {
     const v = ctx.viewer, P = {};
     P.tongue = [...v.parts.values()].find((p) => p.name === "Tongue");
     P.oral = v.parts.get("X_ORAL"); P.open = -1; P.airway = v.parts.get("X_AIRWAY");
+    P.jaw = [...v.parts.values()].filter((p) => /^Mandible$|lower .*tooth$|^Gingiva of lower jaw$/.test(p.name));
+    P.lips = helper(ctx, "H_LIPS", lipGeometry(1), "lip");
     P.t = ["L", "R"].map((S) => v.parts.get("X_TONSIL_" + S));
     // Stippchen (Beläge) auf den entzündeten Mandeln
     P.spots = P.t.map((p, i) => {
@@ -260,23 +306,25 @@ const tonsillectomy = {
       const b = helper(ctx, "H_BED" + i, blob(V(0, 0, 0), 0.0024, 0.0088, 0.0062), "ligament");
       b.mesh.position.copy(ANCHOR.tonsil(s)).add(V(-s * 0.0012, 0, 0.0005)); return b;
     });
-    P.tool = obj(ctx, rod(0.0007, 0.12, 0xc9d1d9)); P.snare = obj(ctx, new THREE.Mesh(new THREE.TorusGeometry(0.006, 0.0004, 8, 28), mat(0xc9d1d9, { metal: true })));
+    P.tool = obj(ctx, forceps(0.13, 0.0008, 0.011)); P.snare = obj(ctx, spatula(0.13, 0.0008));
     ctx.P = P;
   },
   dispose(ctx) {
     const v = ctx.viewer, P = ctx.P;
-    pressTongue(P, 0); v.setGeometry(P.oral, oralGeometry(0)); v.setGeometry(P.airway, airwayGeometry());
+    openJaw(P, 0); v.setGeometry(P.oral, oralGeometry(0)); v.setGeometry(P.airway, airwayGeometry());
     [1, -1].forEach((s, i) => { const p = P.t[i]; p.mesh.remove(P.spots[i]); p.mesh.scale.setScalar(1); p.mesh.position.copy(ANCHOR.tonsil(s)); p.mat.color.copy(p.base); p.manual = false; p.mesh.visible = true; });
     disposeCommon(ctx);
   },
   vis(ctx, step) {
     const v = ctx.viewer, base = ["X_ORAL", "X_AIRWAY", "X_TONSIL_L", "X_TONSIL_R", "X_ARCH_L", "X_ARCH_R", "X_UVULA", ...ids(v, /^Tongue$/)];
     // Zähne nur als zarte Kontur zur Orientierung: von der Seite eine Zahnreihe, von vorn nur die Backenzähne
-    return peel(ctx, base, Object.fromEntries(ids(v, step === 0 ? /^Left .*tooth/ : /molar tooth/).map((id) => [id, "ghost"])));
+    if (step === 0) return peel(ctx, base, Object.fromEntries(ids(v, /^Left .*tooth/).map((id) => [id, "ghost"])));
+    // Blick in den geöffneten Mund: Zähne und Zahnfleisch rahmen den Rachen wie beim Blick in den Hals
+    return peel(ctx, [...base, ...ids(v, /tooth$|^Gingiva|^Mandible$|maxilla$/)]);
   },
   view(ctx, step) {
     if (step === 0) return { section: SAG(0.004), target: V(0, 1.536, 0.03), dir: V(-1, 0.06, 0.22), distance: 0.3 };
-    return { section: COR(0.057), target: V(0, 1.535, 0.03), dir: V(0, 0.1, 1), distance: step === 2 ? 0.105 : 0.115 };
+    return { section: null, target: V(0, 1.528, 0.03), dir: V(0, -0.17, 1), distance: step === 2 ? 0.17 : 0.19 };   // leicht von unten, an den oberen Schneidezähnen vorbei
   },
   labels(ctx, step) {
     const T = (s) => ANCHOR.tonsil(s);
@@ -285,15 +333,19 @@ const tonsillectomy = {
       { at: V(0.004, 1.5385, 0.0105), key: "uvula", dx: -60, dy: -150 }, { at: T(1).add(V(-0.005, -0.003, 0)), key: "tonsil", dx: -170, dy: -20, hot: true },
       { at: V(0.016, 1.515, 0.0), key: "throat", dx: -150, dy: 60 }, { at: V(0.004, 1.573, 0.055), key: "nasalCavity", dx: 120, dy: -110 },
     ];
-    const base = [{ at: V(0, 1.5385, 0.0115), key: "uvula", dx: 0, dy: -150 }, { at: V(0, 1.527, 0.045), key: "tongue", dx: 0, dy: 150 }];
+    const base = [{ at: V(0, 1.5385, 0.0115), key: "uvula", dx: 0, dy: -150 }, { at: V(0, 1.512, 0.05), key: "tongue", dx: 0, dy: 150 }];
     if (step === 1) return [...base, { at: T(-1).add(V(0.004, 0, 0.004)), key: "tonsilSwollen", dx: -190, dy: -40, hot: true }, { at: T(1).add(V(-0.004, 0, 0.004)), key: "tonsilSwollen", dx: 190, dy: -40, hot: true }, { at: V(0, 1.528, 0.0), key: "throatNarrow", dx: 170, dy: 120 }];
     if (step === 2) return [...base, { at: T(-1).add(V(0.003, 0, 0.004)), key: "tonsilRemove", dx: -190, dy: -40, hot: true }];
     return [...base, { at: T(-1).add(V(0.001, 0, 0.003)), key: "woundBed", dx: -190, dy: -30, hot: true }, { at: V(0, 1.528, 0.0), key: "throatFree", dx: 170, dy: 120 }];
   },
   update(ctx, step, t) {
     const P = ctx.P, v = ctx.viewer;
-    const open = step === 0 ? 0 : 1;
-    if (open !== P.open) { P.open = open; pressTongue(P, open); v.setGeometry(P.oral, oralGeometry(open)); v.setGeometry(P.airway, open ? airwayGeometry(7, 10) : airwayGeometry()); }
+    const open = step === 0 ? 0 : step === 1 ? ease(seg(t, 0, 0.22)) : 1;
+    if (Math.abs(open - P.open) > 0.02 || (open === 1) !== (P.open === 1) || (open === 0) !== (P.open === 0)) {
+      if ((open > 0) !== (P.open > 0)) v.setGeometry(P.airway, open ? airwayGeometry(7, 10) : airwayGeometry());
+      P.open = open; openJaw(P, open); v.setGeometry(P.oral, oralGeometry(open)); v.setGeometry(P.lips, lipGeometry(open));
+    }
+    P.lips.mesh.visible = step > 0;
     const swell = step === 0 ? 0 : step === 1 ? seg(t, 0.1, 0.75) : 1;
     P.tool.visible = P.snare.visible = false;
     [1, -1].forEach((s, i) => {
@@ -310,8 +362,10 @@ const tonsillectomy = {
       lerpColor(P.beds[i].mat, 0xf1e6b4, 0xd47478, heal);
       if (step === 2 && out > 0 && out < 1) {
         P.tool.visible = P.snare.visible = true;
-        placeRod(P.tool, p.mesh.position, V(s * 0.002, 1.528, 0.2));
-        P.snare.position.copy(p.mesh.position); P.snare.quaternion.setFromUnitVectors(V(0, 0, 1), V(0, 0, 1)); P.snare.scale.setScalar(1.25 - 0.4 * out);
+        // Zange fasst die Mandel, der Dissektor löst sie aus ihrem Bett
+        placeRod(P.tool, p.mesh.position.clone().add(V(-s * 0.003, 0, 0.004)), V(-s * 0.03, 1.47, 0.2)); grip(P.tool, out < 0.08 ? 1 : 0.35);
+        P.snare.visible = out < 0.6;
+        placeRod(P.snare, home.clone().add(V(s * 0.001, 0.006 * Math.cos(out * 14), 0.003)), V(s * 0.05, 1.475, 0.2));
       }
     });
   },
@@ -328,7 +382,7 @@ const septoplasty = {
     P.septum = v.parts.get("X_SEPTUM");
     v.setGeometry(v.parts.get("X_AIRWAY"), airwayGeometry(0, 6));       // nur die Nasenhöhle, ohne Rachen und Luftröhre
     P.air = [1, -1].map((s) => { const f = flow(ctx, new Flow(v.scene, airPath(s), 8, 0x2f7de1, 0.001)); f.speed = 0.3; return f; });
-    P.tool = obj(ctx, rod(0.0007, 0.09, 0xc9d1d9));
+    P.tool = obj(ctx, spatula(0.1, 0.0007));
     P.bend = -1; ctx.P = P;
   },
   dispose(ctx) { const P = ctx.P; ctx.viewer.setGeometry(ctx.viewer.parts.get("X_AIRWAY"), airwayGeometry()); ctx.viewer.setGeometry(P.septum, septumGeometry(0)); P.septum.mat.color.copy(P.septum.base); disposeCommon(ctx); },
@@ -377,7 +431,7 @@ const fess = {
     P.wide = -1;
     P.ost = v.parts.get("X_OSTIUM_" + S); P.sinus = v.parts.get("X_MAXSINUS_" + S);
     v.setGeometry(v.parts.get("X_AIRWAY"), airwayGeometry(0, 6));
-    P.scope = obj(ctx, rod(0.0013, 0.13, 0x6c7783)); P.tool = obj(ctx, rod(0.0006, 0.13, 0xc9d1d9));
+    P.scope = obj(ctx, endoscope(0.14, 0.0013)); P.tool = obj(ctx, forceps(0.13, 0.0006, 0.006));
     P.light = obj(ctx, new THREE.Mesh(new THREE.SphereGeometry(0.0014, 14, 10), new THREE.MeshBasicMaterial({ color: 0xfff6c0, toneMapped: false })));
     const z = 0.0485;
     P.clear = flow(ctx, new Flow(v.scene, new THREE.CatmullRomCurve3([V(c.x + s * 0.004, c.y - 0.01, z), V(c.x - s * 0.0072, c.y - 0.006, z), V(c.x - s * 0.0068, c.y + 0.0062, z), V(s * 0.0205, 1.5832, z), V(s * 0.0165, 1.5852, z), V(s * 0.0125, 1.5858, z), V(s * 0.0095, 1.584, z), V(s * 0.0098, 1.576, z - 0.002), V(s * 0.0075, 1.5665, z - 0.006), V(s * 0.006, 1.563, 0.03)]), 10, 0x2aa876, 0.0006));
@@ -425,9 +479,10 @@ const fess = {
     P.clear.visible = block < 0.25 && level < 0.1; P.clear.update(dt);
     P.airIn.visible = step === 3 && t > 0.15; P.airIn.update(dt);
     const inP = step === 2 ? seg(t, 0.04, 0.3) - seg(t, 0.9, 1) : 0;
-    P.scope.visible = P.light.visible = inP > 0.01; P.tool.visible = step === 2 && t > 0.3 && t < 0.66;
+    P.scope.visible = inP > 0.01; P.light.visible = false; P.tool.visible = step === 2 && t > 0.3 && t < 0.66;
     const tip = V(s * 0.008, 1.55, 0.13).lerp(V(s * 0.0098, 1.578, 0.058), inP);
     placeRod(P.scope, tip, V(s * 0.012, 1.52, 0.26)); P.light.position.copy(tip);
+    if (P.tool.visible) grip(P.tool, 0.5 + 0.5 * Math.sin(t * 60));
     if (P.tool.visible) placeRod(P.tool, V(s * (0.0135 + 0.002 * Math.sin(t * 40)), 1.5856, 0.052), V(s * 0.004, 1.515, 0.26), 0.03 * (1 - seg(t, 0.3, 0.38)) + 0.03 * seg(t, 0.6, 0.66));
   },
 };
@@ -443,7 +498,7 @@ const vocal = {
     v.setGeometry(v.parts.get("X_AIRWAY"), airwayGeometry(7, 15));      // nur Rachen, Kehlkopf und Luftröhre
     P.polyp = new THREE.Mesh(new THREE.SphereGeometry(0.00125, 18, 14), mat(0xc22a36, { rough: 0.3 }));
     P.polyp.position.set(0.0003, 0.0002, -0.0058); P.polyp.scale.set(1.25, 0.9, 1.4); P.polyp.visible = false; P.f[0].mesh.add(P.polyp);
-    P.tool = obj(ctx, rod(0.00045, 0.12, 0xc9d1d9)); P.tool2 = obj(ctx, rod(0.00045, 0.12, 0xc9d1d9));
+    P.tool = obj(ctx, forceps(0.13, 0.00045, 0.004)); P.tool2 = obj(ctx, forceps(0.13, 0.00045, 0.004));
     P.air = flow(ctx, new Flow(v.scene, new THREE.CatmullRomCurve3([V(0.0005, 1.515, 0.004), V(0.0005, 1.5, 0.0045), V(0.0005, 1.489, 0.0068), V(0.0005, 1.479, 0.0055), V(0.0005, 1.462, 0.0035), V(0.0005, 1.452, 0.003)]), 8, 0x2f7de1, 0.0007));
     P.air.speed = 0.3;
     P.depth = obj(ctx, new THREE.Mesh(new THREE.CircleGeometry(0.011, 32), new THREE.MeshBasicMaterial({ color: 0x4a2226, toneMapped: false })));
@@ -491,6 +546,7 @@ const vocal = {
     if (P.tool.visible) {
       const target = V(0.0014, 1.4836, 0.0087), from = V(0.006, 1.62, 0.085);
       const back = 0.03 * (1 - seg(t, 0.08, 0.36)) + 0.04 * seg(t, 0.78, 0.92);
+      grip(P.tool, t < 0.4 ? 1 : 0.1); grip(P.tool2, 0.5 + 0.5 * Math.sin(t * 40));
       placeRod(P.tool, target, from, back);
       placeRod(P.tool2, target.clone().add(V(-0.0016, 0.0004, -0.0006)), from.clone().add(V(-0.02, 0, 0)), back + 0.0012 * (1 + Math.sin(t * 40)));
     }
