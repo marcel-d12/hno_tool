@@ -58,7 +58,9 @@ function applyLang() {
   $("reset").innerHTML = ICON.home; $("reset").title = t("reset", L); $("reset").setAttribute("aria-label", t("reset", L));
   $("close").innerHTML = ICON.close; $("close").setAttribute("aria-label", t("close", L));
   $("replay").innerHTML = ICON.replay; $("replay").title = t("replay", L); $("replay").setAttribute("aria-label", t("replay", L));
-  $("menu").innerHTML = ICON.menu; $("menu").setAttribute("aria-label", t("menu", L));
+  $("menu").innerHTML = ICON.menu + `<span>${t("procedures", L)}</span>`; $("menu").setAttribute("aria-label", t("menu", L));
+  $("reset2").textContent = "↺ " + t("resetAll", L);
+  $("play").title = t("playPause", L); $("play").setAttribute("aria-label", t("playPause", L)); $("scrub").setAttribute("aria-label", t("scrub", L));
   $("prev").textContent = t("prev", L);
   $("disclaimer").textContent = t("disclaimer", L); $("credit").textContent = t("credit", L);
   $("loader-text").textContent = t("loading", L);
@@ -312,6 +314,19 @@ $("close").onclick = () => clearAll({ keepCamera: !player.active });
 $("prev").onclick = () => player.go(player.step - 1);
 $("next").onclick = () => { if (player.step === 3) clearAll(); else player.go(player.step + 1); };
 $("replay").onclick = () => { player.go(player.step); };
+$("reset2").onclick = () => { closeMenu(); $("reset").onclick(); };
+// Im Schritt vor und zurück: Regler hält die Animation an, der Knopf daneben spielt weiter
+let scrubbing = false;
+$("scrub").oninput = () => { if (!player.active) return; scrubbing = true; player.paused = true; player.t = $("scrub").value / 1000; tts.cancelPending(); };
+$("scrub").onchange = () => { scrubbing = false; };
+$("play").onclick = () => { if (!player.active) return; if (player.t >= 1) player.t = 0; player.paused = !player.paused; };
+(function syncScrub() {
+  requestAnimationFrame(syncScrub);
+  const on = !!player.active; if ($("scrubrow").hidden === on) $("scrubrow").hidden = !on;
+  if (!on) return;
+  if (!scrubbing) $("scrub").value = Math.round(player.t * 1000);
+  const glyph = player.paused || player.t >= 1 ? "▶" : "❚❚"; if ($("play").textContent !== glyph) $("play").textContent = glyph;
+})();
 viewer.onPick = (part) => {
   if (player.active) return;
   if (!part) { if (state.card && state.card.kind !== "proc") { viewer.setFocus(null); state.card = null; renderCard(); tts.cancelPending(); } return; }

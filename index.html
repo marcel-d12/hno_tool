@@ -27,7 +27,7 @@
   </header>
 
   <aside id="panel">
-    <form id="ask" autocomplete="off">
+    <form id="ask" autocomplete="off" hidden>
       <input id="prompt" type="text" enterkeyhint="send" maxlength="300">
       <button type="submit" id="send"></button>
     </form>
@@ -40,7 +40,8 @@
       <h2 id="h-cut"></h2>
       <div id="cuts" class="chips toggles"></div>
       <input id="cutpos" type="range" min="0" max="1000" value="500" hidden>
-      <p id="ai" class="ai"></p>
+      <button type="button" id="reset2" class="resetbtn"></button>
+      <p id="ai" class="ai" hidden></p>
     </div>
     <button type="button" id="menu" aria-expanded="false"></button>
   </aside>
@@ -52,6 +53,10 @@
     <p id="card-sub" class="sub"></p>
     <p id="card-text" class="text"></p>
     <div id="card-actions" class="actions"></div>
+    <div id="scrubrow" hidden>
+      <button type="button" id="play" class="icon"></button>
+      <input id="scrub" type="range" min="0" max="1000" value="0">
+    </div>
     <div id="stepper" hidden>
       <button type="button" id="prev"></button>
       <div id="dots" class="dots"></div>

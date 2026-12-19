@@ -57,6 +57,12 @@ select { padding: 0 12px; font-weight: 600; font-size: 14px; }
 .ai::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #b8b3a7; }
 .ai.on::before { background: #16a34a; }
 #menu { display: none; }
+.resetbtn { margin-top: 14px; width: 100%; height: 42px; border: 1px solid var(--line); background: #fff; border-radius: 12px; font-weight: 600; font-size: 14px; }
+.resetbtn:hover { border-color: var(--accent); }
+#scrubrow { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+#scrubrow[hidden] { display: none; }
+#scrubrow .icon { box-shadow: none; font-size: 12px; flex: none; color: var(--accent); }
+#scrub { flex: 1; min-width: 0; accent-color: var(--accent); height: 28px; }
 
 /* Erklärkarte */
 #card { position: fixed; inset-block-end: calc(40px + var(--safe-b)); inset-inline-end: 14px; width: min(430px, calc(100vw - 28px)); background: var(--card); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow); padding: 16px 16px 14px; backdrop-filter: blur(10px); z-index: 4; max-height: 62vh; overflow: auto; }
@@ -99,7 +105,7 @@ select { padding: 0 12px; font-weight: 600; font-size: 14px; }
   .seg button { padding: 7px 10px; font-size: 13px; }
   #panel { inset-block-start: auto; inset-block-end: calc(8px + var(--safe-b)); inset-inline: 8px; width: auto; max-height: 58vh; padding: 10px; display: grid; grid-template-columns: 1fr auto; gap: 0 8px; grid-template-columns: minmax(0, 1fr) auto; }
   #ask { grid-column: 1; min-width: 0; }
-  #menu { display: inline-grid; place-items: center; grid-column: 2; grid-row: 1; width: 46px; height: 46px; border: 1px solid var(--line); background: #fff; border-radius: 12px; }
+  #menu { display: inline-flex; align-items: center; justify-content: center; gap: 10px; grid-column: 1 / -1; grid-row: 1; width: 100%; height: 46px; border: 1px solid var(--line); background: #fff; border-radius: 12px; font-weight: 700; }
   #menu svg { width: 22px; height: 22px; }
   .status { grid-column: 1 / -1; }
   #more { grid-column: 1 / -1; display: none; min-width: 0; }

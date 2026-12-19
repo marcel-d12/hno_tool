@@ -20,36 +20,68 @@ function rod(radius, length, color, metal = true) {
   g.translate(0, length / 2, 0);
   return new THREE.Mesh(g, mat(color, { metal, rough: 0.3 }));
 }
-// Fasszange: Schaft mit zwei feinen Branchen, Ursprung an der Spitze. grip(o, k): 0 geschlossen … 1 offen
-function forceps(length = 0.12, r = 0.0006, jaw = 0.009) {
-  const g = new THREE.Group(), steel = mat(0xc9d1d9, { metal: true, rough: 0.25 });
+// Instrumente nach echten Vorbildern, Ursprung jeweils an der Spitze, Schaft entlang +Y.
+const STEEL = () => mat(0xd3d9df, { metal: true, rough: 0.22 });
+const DARK = () => mat(0x2b3138, { rough: 0.55 });
+// Scherengriff mit zwei Fingerringen am Schaftende (Blakesley, Hartmann, Mikrozangen)
+function ringHandle(g, y, r) {
+  const steel = STEEL();
   for (const k of [1, -1]) {
-    const j = new THREE.CylinderGeometry(r * 0.35, r * 0.7, jaw, 8); j.translate(0, jaw / 2, 0);
-    const m = new THREE.Mesh(j, steel); m.userData.k = k; g.add(m);
+    const arm = new THREE.CylinderGeometry(r * 1.1, r * 1.1, 0.05, 10); arm.translate(0, 0.025, 0);
+    const a = new THREE.Mesh(arm, steel); a.position.set(0, y, 0); a.rotation.z = k * (k > 0 ? 1.15 : 1.75); g.add(a);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.0095, r * 1.3, 8, 24), steel);
+    ring.position.set(-Math.sin(a.rotation.z) * 0.058, y + Math.cos(a.rotation.z) * 0.058, 0); g.add(ring);
   }
-  const sh = new THREE.CylinderGeometry(r, r * 1.5, length, 14); sh.translate(0, jaw + length / 2, 0); g.add(new THREE.Mesh(sh, steel));
-  const hd = new THREE.CylinderGeometry(r * 2.6, r * 2.6, length * 0.25, 14); hd.translate(0, jaw + length * 1.1, 0); g.add(new THREE.Mesh(hd, mat(0x5d6873, { rough: 0.6 })));
+  const joint = new THREE.Mesh(new THREE.SphereGeometry(r * 2.2, 12, 10), steel); joint.position.y = y; g.add(joint);
+}
+// Fasszange: dünner Schaft, vorn zwei kleine Löffelmäulchen mit Gelenk. grip(o, k): 0 geschlossen … 1 offen
+function forceps(length = 0.12, r = 0.0006, jaw = 0.009) {
+  const g = new THREE.Group(), steel = STEEL();
+  for (const k of [1, -1]) {
+    const cup = new THREE.SphereGeometry(1, 14, 10); cup.scale(r * 1.15, jaw / 2, r * 1.5); cup.translate(k * r * 0.55, jaw / 2, 0);
+    const m = new THREE.Mesh(cup, steel); m.position.y = 0; m.userData.k = k; g.add(m);
+  }
+  const hinge = new THREE.CylinderGeometry(r * 1.25, r * 1.25, r * 3.4, 10); hinge.rotateX(Math.PI / 2); hinge.translate(0, jaw, 0); g.add(new THREE.Mesh(hinge, steel));
+  const sh = new THREE.CylinderGeometry(r, r, length, 14); sh.translate(0, jaw + length / 2, 0); g.add(new THREE.Mesh(sh, steel));
+  ringHandle(g, jaw + length, r);
   g.userData.jaw = jaw; grip(g, 0);
   return g;
 }
-function grip(g, k) { for (const m of g.children) if (m.userData.k) { m.rotation.z = m.userData.k * (0.05 + 0.22 * k); m.position.x = -m.userData.k * Math.sin(0.05 + 0.22 * k) * g.userData.jaw; } }
-// Elevatorium / Dissektor: Schaft mit flacher, leicht gebogener Spitze
+// Mäulchen drehen um das Gelenk am Schaftanfang
+function grip(g, k) {
+  const jaw = g.userData.jaw;
+  for (const m of g.children) if (m.userData.k) { const a = m.userData.k * 0.42 * k; m.rotation.z = -a; m.position.set(-Math.sin(a) * jaw, jaw - Math.cos(a) * jaw, 0); }
+}
+// Elevatorium / Raspatorium: Schaft mit flacher, leicht gebogener Arbeitsspitze und geriffeltem Griff
 function spatula(length = 0.12, r = 0.0007) {
-  const g = new THREE.Group(), steel = mat(0xc9d1d9, { metal: true, rough: 0.25 });
-  const tip = new THREE.SphereGeometry(1, 16, 12); tip.scale(r * 2.2, 0.0045, r * 0.6); tip.translate(0, 0.004, 0); g.add(new THREE.Mesh(tip, steel));
-  const sh = new THREE.CylinderGeometry(r, r * 1.5, length, 14); sh.translate(0, 0.007 + length / 2, 0); g.add(new THREE.Mesh(sh, steel));
-  const hd = new THREE.CylinderGeometry(r * 2.6, r * 2.6, length * 0.25, 14); hd.translate(0, 0.007 + length * 1.1, 0); g.add(new THREE.Mesh(hd, mat(0x5d6873, { rough: 0.6 })));
+  const g = new THREE.Group(), steel = STEEL();
+  const tip = new THREE.SphereGeometry(1, 16, 12); tip.scale(r * 2.4, 0.0055, r * 0.5); tip.translate(0, 0.005, 0); g.add(new THREE.Mesh(tip, steel));
+  const sh = new THREE.CylinderGeometry(r, r * 1.3, length * 0.55, 14); sh.translate(0, 0.009 + length * 0.275, 0); g.add(new THREE.Mesh(sh, steel));
+  for (let i = 0; i < 9; i++) { const seg = new THREE.CylinderGeometry(r * 2.7, r * 2.7, length * 0.04, 8); seg.translate(0, 0.009 + length * (0.57 + i * 0.05), 0); g.add(new THREE.Mesh(seg, steel)); }
   return g;
 }
-// Endoskop: dunkler Schaft mit Linse und Lichtkegel nach vorn
+// Starres Endoskop (Hopkins-Optik): Stahlschaft, Okular, seitlicher Lichtanschluss mit Kabel, Lichtkegel nach vorn
 function endoscope(length = 0.14, r = 0.0014) {
-  const g = new THREE.Group();
-  const sh = new THREE.CylinderGeometry(r, r, length, 18); sh.translate(0, length / 2, 0); g.add(new THREE.Mesh(sh, mat(0x39424c, { metal: true, rough: 0.35 })));
-  const ring = new THREE.CylinderGeometry(r * 1.05, r * 1.05, 0.0012, 18); ring.translate(0, 0.0006, 0); g.add(new THREE.Mesh(ring, mat(0xdfe5ea, { metal: true, rough: 0.2 })));
-  const lens = new THREE.Mesh(new THREE.CircleGeometry(r * 0.7, 18), new THREE.MeshBasicMaterial({ color: 0xfff6c0, toneMapped: false, side: THREE.DoubleSide })); lens.rotation.x = Math.PI / 2; lens.position.y = -0.00005; g.add(lens);
+  const g = new THREE.Group(), steel = STEEL(), dark = DARK();
+  const sh = new THREE.CylinderGeometry(r, r, length, 18); sh.translate(0, length / 2, 0); g.add(new THREE.Mesh(sh, steel));
+  const lens = new THREE.Mesh(new THREE.CircleGeometry(r * 0.75, 18), new THREE.MeshBasicMaterial({ color: 0xfff6c0, toneMapped: false, side: THREE.DoubleSide })); lens.rotation.x = Math.PI / 2; lens.position.y = -0.00005; g.add(lens);
   const cone = new THREE.ConeGeometry(0.0085, 0.02, 28, 1, true); cone.translate(0, -0.01, 0);
   g.add(new THREE.Mesh(cone, new THREE.MeshBasicMaterial({ color: 0xfff0b0, transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, toneMapped: false })));
-  const eye = new THREE.CylinderGeometry(r * 3, r * 2.2, 0.02, 18); eye.translate(0, length + 0.01, 0); g.add(new THREE.Mesh(eye, mat(0x20262c, { rough: 0.5 })));
+  const body = new THREE.CylinderGeometry(r * 3.2, r * 2.4, 0.022, 18); body.translate(0, length + 0.011, 0); g.add(new THREE.Mesh(body, steel));
+  const post = new THREE.CylinderGeometry(r * 1.6, r * 1.6, 0.016, 12); post.rotateZ(Math.PI / 2); post.translate(0.011, length + 0.008, 0); g.add(new THREE.Mesh(post, steel));
+  const cable = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(0.019, length + 0.008, 0), V(0.03, length + 0.012, 0), V(0.04, length + 0.035, 0), V(0.045, length + 0.08, 0)]), 16, r * 1.5, 8); g.add(new THREE.Mesh(cable, dark));
+  const eye = new THREE.CylinderGeometry(r * 5, r * 3.2, 0.012, 20); eye.translate(0, length + 0.028, 0); g.add(new THREE.Mesh(eye, dark));
+  const cam = new THREE.BoxGeometry(0.02, 0.03, 0.02); cam.translate(0, length + 0.049, 0); g.add(new THREE.Mesh(cam, mat(0x4b5560, { rough: 0.5 })));
+  return g;
+}
+// Mundsperrer mit Zungenspatel (nach McIvor): Bügel vor dem Mund, Spatel hält die Zunge unten
+function mouthGag() {
+  const g = new THREE.Group(), steel = STEEL();
+  const blade = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(0, 1.5075, 0.074), V(0, 1.5115, 0.058), V(0, 1.5165, 0.04), V(0, 1.5185, 0.024)]), 20, 0.0012, 8);
+  blade.scale(9, 1, 1); g.add(new THREE.Mesh(blade, steel));
+  const frame = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(0.006, 1.5075, 0.075), V(0.03, 1.509, 0.082), V(0.033, 1.524, 0.088), V(0.026, 1.5375, 0.088), V(0.01, 1.5395, 0.087), V(-0.01, 1.5395, 0.087), V(-0.026, 1.5375, 0.088), V(-0.033, 1.524, 0.088), V(-0.03, 1.509, 0.082), V(-0.006, 1.5075, 0.075)]), 60, 0.0011, 8);
+  g.add(new THREE.Mesh(frame, steel));
+  const handle = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(0, 1.5075, 0.074), V(0, 1.5, 0.085), V(0, 1.478, 0.094), V(0, 1.45, 0.098)]), 16, 0.0019, 10); g.add(new THREE.Mesh(handle, steel));
   return g;
 }
 function placeRod(mesh, tip, from, back = 0) {
@@ -306,7 +338,7 @@ const tonsillectomy = {
       const b = helper(ctx, "H_BED" + i, blob(V(0, 0, 0), 0.0024, 0.0088, 0.0062), "ligament");
       b.mesh.position.copy(ANCHOR.tonsil(s)).add(V(-s * 0.0012, 0, 0.0005)); return b;
     });
-    P.tool = obj(ctx, forceps(0.13, 0.0008, 0.011)); P.snare = obj(ctx, spatula(0.13, 0.0008));
+    P.tool = obj(ctx, forceps(0.13, 0.0008, 0.011)); P.snare = obj(ctx, spatula(0.13, 0.0008)); P.gag = obj(ctx, mouthGag());
     ctx.P = P;
   },
   dispose(ctx) {
@@ -347,7 +379,7 @@ const tonsillectomy = {
     }
     P.lips.mesh.visible = step > 0;
     const swell = step === 0 ? 0 : step === 1 ? seg(t, 0.1, 0.75) : 1;
-    P.tool.visible = P.snare.visible = false;
+    P.tool.visible = P.snare.visible = false; P.gag.visible = step === 2;
     [1, -1].forEach((s, i) => {
       const p = P.t[i], home = ANCHOR.tonsil(s);
       const out = step === 2 ? seg(t, 0.12 + i * 0.4, 0.46 + i * 0.4) : step === 3 ? 1 : 0;
@@ -426,8 +458,8 @@ const fess = {
     const c = ANCHOR.maxSinus(s), os = ANCHOR.maxOstium(s);
     P.c = c; P.os = os;
     P.pus = helper(ctx, "H_PUS", sinusFill(s, 0.02), "pus"); P.level = -1;
-    P.swC = [V(s * 0.0185, 1.5842, 0.05), V(s * 0.0128, 1.5857, 0.05)];
-    P.swell = P.swC.map((c, i) => helper(ctx, "H_SW" + i, blob(c, 0.0032, 0.0024, 0.004, 0.1), "tonsil"));
+    P.swC = [V(s * 0.0205, 1.5822, 0.05), V(s * 0.0165, 1.5862, 0.05), V(s * 0.0125, 1.5848, 0.05)];
+    P.swell = P.swC.map((c, i) => helper(ctx, "H_SW" + i, blob(c, 0.0027, 0.0021, 0.0036, 0.05), "tonsil"));
     P.wide = -1;
     P.ost = v.parts.get("X_OSTIUM_" + S); P.sinus = v.parts.get("X_MAXSINUS_" + S);
     v.setGeometry(v.parts.get("X_AIRWAY"), airwayGeometry(0, 6));
@@ -474,6 +506,7 @@ const fess = {
     for (const [i, sw] of P.swell.entries()) {
       const g = Math.max(0.05, block);
       sw.mesh.visible = block > 0.04; sw.mesh.scale.setScalar(g); sw.mesh.position.copy(P.swC[i]).multiplyScalar(1 - g);
+      sw.mat.color.setHex(0xb3212d); sw.mat.roughness = 0.18; sw.mat.clearcoat = 1;   // entzündet: dunkelrot und feucht glänzend
     }
     lerpColor(P.sinus.mat, 0xd28a84, 0xc0453f, Math.max(block * 0.7, level));
     P.clear.visible = block < 0.25 && level < 0.1; P.clear.update(dt);
@@ -496,8 +529,23 @@ const vocal = {
     const v = ctx.viewer, P = {};
     P.f = ["L", "R"].map((S) => v.parts.get("X_VF_" + S));
     v.setGeometry(v.parts.get("X_AIRWAY"), airwayGeometry(7, 15));      // nur Rachen, Kehlkopf und Luftröhre
-    P.polyp = new THREE.Mesh(new THREE.SphereGeometry(0.00125, 18, 14), mat(0xc22a36, { rough: 0.3 }));
-    P.polyp.position.set(0.0003, 0.0002, -0.0058); P.polyp.scale.set(1.25, 0.9, 1.4); P.polyp.visible = false; P.f[0].mesh.add(P.polyp);
+    // Polyp: breitbasig aufsitzendes, glasig-rötliches Knötchen mit unregelmäßiger Oberfläche und feinen Gefäßen
+    P.polyp = new THREE.Group();
+    { const m = new THREE.MeshPhysicalMaterial({ color: 0xd9606a, roughness: 0.12, clearcoat: 1, transparent: true, opacity: 0.93, sheen: 0.4 });
+      P.polyp.add(new THREE.Mesh(blob(V(0, 0, 0), 0.00135, 0.00095, 0.0017, 0.05), m));
+      const base = blob(V(-0.0007, -0.0002, 0), 0.0011, 0.0007, 0.0021, 0.1); P.polyp.add(new THREE.Mesh(base, new THREE.MeshPhysicalMaterial({ color: 0xe9b9b0, roughness: 0.25, clearcoat: 0.8 })));
+      for (const [a0, z0] of [[0.5, -0.0006], [1.1, 0.0004], [1.9, -0.0001]]) {
+        const pts = [0, 1, 2, 3].map((i) => V(0.00138 * Math.cos(a0 + i * 0.28) - 0.0002, 0.00098 * Math.sin(a0 + i * 0.28), z0 + i * 0.00028));
+        P.polyp.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 8, 0.00006, 5), new THREE.MeshBasicMaterial({ color: 0x8e1420 })));
+      } }
+    P.polyp.position.set(0.0006, 0.0002, -0.0058); P.polyp.visible = false; P.f[0].mesh.add(P.polyp);
+    // Laryngoskop-Rohr: der Blick des Operateurs durch das Metallrohr auf die Stimmlippen
+    { const ax = V(0, 1, 0.42).normalize(), g = new THREE.CylinderGeometry(0.0128, 0.0136, 0.022, 48, 1, true); g.translate(0, 0.011, 0);
+      P.scopeTube = obj(ctx, new THREE.Mesh(g, mat(0xb9c2cb, { metal: true, rough: 0.3 })));
+      P.scopeTube.quaternion.copy(quatY(ax)); P.scopeAxis = ax; }
+    // rosa Schleimhauttrichter des Kehlkopfs rund um die Stimmlippen
+    { const g = new THREE.LatheGeometry([[0.0088, -0.0004], [0.0098, 0.003], [0.0118, 0.008], [0.0142, 0.013]].map(([r, h]) => new THREE.Vector2(r, h)), 48); g.scale(1, 1, 1.22);
+      P.collar = obj(ctx, new THREE.Mesh(g, mat(0xd47478, { rough: 0.3 }))); P.collar.position.set(0, 1.4834, 0.0064); }
     P.tool = obj(ctx, forceps(0.13, 0.00045, 0.004)); P.tool2 = obj(ctx, forceps(0.13, 0.00045, 0.004));
     P.air = flow(ctx, new Flow(v.scene, new THREE.CatmullRomCurve3([V(0.0005, 1.515, 0.004), V(0.0005, 1.5, 0.0045), V(0.0005, 1.489, 0.0068), V(0.0005, 1.479, 0.0055), V(0.0005, 1.462, 0.0035), V(0.0005, 1.452, 0.003)]), 8, 0x2f7de1, 0.0007));
     P.air.speed = 0.3;
@@ -509,6 +557,7 @@ const vocal = {
   vis(ctx, step) {
     const v = ctx.viewer;
     if (step === 0) return peel(ctx, ["X_AIRWAY", "X_VF_L", "X_VF_R", ...ids(v, /^Tongue$|^Trachea$|Epiglottis$|Cricoid|arytenoid cartilage|Hyoid bone|epiglottic ligament/)], Object.fromEntries(ids(v, /^Thyroid cartilage$|thyrohyoid|cricothyroid/).map((id) => [id, "ghost"])));
+    // von oben: rosa Schleimhaut des Kehlkopfs um die perlmuttfarbenen Stimmlippen
     return peel(ctx, ["X_VF_L", "X_VF_R", ...ids(v, /^Thyroid cartilage$|Cricoid|arytenoid cartilage|^Trachea$/)]);
   },
   view(ctx, step) {
@@ -536,7 +585,10 @@ const vocal = {
     let gap = 0, polyp = 0, vib = 1;
     if (step === 1) { polyp = seg(t, 0.05, 0.5); gap = 0.085 * polyp; vib = 1 - 0.55 * polyp; }
     if (step === 2) { polyp = 1 - seg(t, 0.55, 0.75); open = 1; }
-    P.polyp.visible = polyp > 0.02; P.polyp.scale.set(1.25, 0.9, 1.4).multiplyScalar(Math.max(0.02, polyp));
+    P.polyp.visible = polyp > 0.02; P.polyp.scale.setScalar(Math.max(0.02, polyp));
+    P.collar.visible = step > 0;
+    P.scopeTube.visible = step === 2;
+    P.scopeTube.position.copy(V(0, 1.4885, 0.0066)).addScaledVector(P.scopeAxis, 0.012 + 0.06 * (1 - ease(seg(t, 0, 0.1))) + 0.06 * ease(seg(t, 0.93, 1)));
     const wob = speaking && step !== 2 ? 0.014 * vib * Math.sin(P.time * 55) : 0;
     const irregular = step === 1 && speaking ? 0.012 * Math.sin(P.time * 31) : 0;
     P.f[0].mesh.rotation.y = -(0.36 * open + gap + Math.max(0, wob + irregular));

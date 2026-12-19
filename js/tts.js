@@ -5,6 +5,25 @@ let voices = [];
 const loadVoices = () => { voices = synth ? synth.getVoices() : []; };
 if (synth) { loadVoices(); synth.addEventListener && synth.addEventListener("voiceschanged", loadVoices); }
 
+// Beste verfügbare Stimme: natürliche (neuronale) Stimmen von Edge, Chrome und Apple zuerst, Roboterstimmen zuletzt
+function bestVoice(speech) {
+  const code = speech.slice(0, 2).toLowerCase();
+  const score = (v) => {
+    const n = v.name.toLowerCase(); let s = 0;
+    if (v.lang === speech) s += 3;
+    if (/natural|neural/.test(n)) s += 40;
+    if (/online/.test(n)) s += 12;
+    if (/google/.test(n)) s += 20;
+    if (/premium|enhanced|siri/.test(n)) s += 18;
+    if (/katja|seraphina|florian|aria|jenny|sonia|ava|anna|petra|polina|svetlana|salma|zariyah/.test(n)) s += 4;
+    if (/espeak|compact|desktop|eloquence/.test(n)) s -= 25;
+    return s;
+  };
+  return voices.filter((v) => v.lang.toLowerCase().startsWith(code)).sort((a, b) => score(b) - score(a))[0] || null;
+}
+// kurze Pause zwischen den Sätzen, damit es nicht abgelesen klingt
+const sentences = (text) => text.match(/[^.!?。؟]+[.!?。؟]*/g)?.map((x) => x.trim()).filter(Boolean) || [text];
+
 export const tts = {
   muted: false,
   available: !!synth,
@@ -20,12 +39,16 @@ export const tts = {
     if (!synth || this.muted || !text) { this._timer = setTimeout(done, readingTime); return; }
     const info = LANGS.find((l) => l.id === lang);
     const code = info.speech.slice(0, 2);
-    const voice = voices.find((v) => v.lang === info.speech) || voices.find((v) => v.lang.toLowerCase().startsWith(code));
+    const voice = bestVoice(info.speech);
     if (!voice && voices.length) { this._timer = setTimeout(done, readingTime); return; }   // keine Stimme für diese Sprache
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = info.speech; if (voice) u.voice = voice; u.rate = 0.96;
-    u.onend = done; u.onerror = () => { this._timer = setTimeout(done, 1500); };
-    synth.speak(u);
+    const natural = voice && /natural|neural|google|premium|enhanced|siri/i.test(voice.name);
+    const parts = sentences(text);
+    parts.forEach((part, i) => {
+      const u = new SpeechSynthesisUtterance(part);
+      u.lang = info.speech; if (voice) u.voice = voice; u.rate = natural ? 0.98 : 0.93; u.pitch = 1;
+      if (i === parts.length - 1) { u.onend = done; u.onerror = () => { this._timer = setTimeout(done, 1500); }; }
+      synth.speak(u);
+    });
     // Sicherheitsnetz, falls der Browser kein Ende meldet
     this._timer = setTimeout(done, readingTime * 2.2);
   },
