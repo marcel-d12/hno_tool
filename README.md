@@ -76,5 +76,5 @@ keine Patientendaten einzugeben.
 
 ## Lizenzen
 
-Anatomiedaten: BodyParts3D, © The Database Center for Life Science, CC BY 4.0. Details in
+Anatomiedaten: BodyParts3D, © The Database Center for Life Science, CC BY 4.0. Gehörknöchelchen und Innenohr: Z-Anatomy, CC BY-SA 4.0 (`models/real.json`, gebaut mit `scripts/build-real.mjs`). Details in
 [ATTRIBUTION.md](ATTRIBUTION.md).

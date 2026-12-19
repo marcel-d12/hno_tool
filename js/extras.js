@@ -150,6 +150,7 @@ export function earGeo(s) {
   return {
     F, c, n, M, clampTo, vest, cochC,
     umbo: M(0.0019, -0.0002), malleusHead: M(0.0022, 0.0060), incusBody: M(0.0036, 0.0060, -0.0011), stapesHead: M(0.0052, 0.0020, -0.0008), footplate: M(0.0079, 0.0020, -0.0008),
+    lab: { cochlea: M(0.0074, -0.0009, 0.0037), canals: M(0.0094, 0.0062, -0.0045) },   // Beschriftungspunkte an den fertigen Innenohr-Netzen
     canals: vest.clone().addScaledVector(F.up, 0.0045), quadrant: M(0.0006, -0.0022, 0.0016),      // vorderer unterer Quadrant: Ort des Röhrchens
   };
 }
@@ -304,7 +305,25 @@ export function tympanumGeometry(s, level = 1, shrink = 0) {
   return g;
 }
 
-export function addExtras(viewer) {
+// Fertige Netze (Z-Anatomy, CC BY-SA 4.0) aus models/real.json. Liefert real(id, s): Geometrie für die Körperseite s oder null.
+export async function loadReal(url) {
+  let meta = null;
+  try { const r = await fetch(url + "real.json"); if (r.ok) meta = await r.json(); } catch { /* ohne Datei bleiben die schematischen Formen */ }
+  const bytes = (b) => Uint8Array.from(atob(b), (c) => c.charCodeAt(0)).buffer;
+  return (id, s = 1) => {
+    const p = meta && meta.parts[id]; if (!p) return null;
+    const q = new Uint16Array(bytes(p.pos)), pos = new Float32Array(q.length);
+    for (let i = 0; i < q.length; i++) pos[i] = p.min[i % 3] + q[i] * p.scale[i % 3];
+    const idx = p.w === 4 ? new Uint32Array(bytes(p.idx)) : new Uint16Array(bytes(p.idx));
+    if (s < 0) { for (let i = 0; i < pos.length; i += 3) pos[i] = -pos[i]; for (let i = 0; i < idx.length; i += 3) { const t = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = t; } }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setIndex(new THREE.BufferAttribute(idx, 1));
+    g.computeVertexNormals(); g.computeBoundingBox(); g.computeBoundingSphere();
+    return g;
+  };
+}
+
+export function addExtras(viewer, real = () => null) {
   const add = (id, key, group, geometry, tissue, o = {}) => {
     const part = viewer.addPart({ id, name: key, group, geometry, tissue, extra: true, lumen: !!o.lumen, alpha: o.alpha ?? 1, noClip: !!o.noClip });
     part.nameKey = key; part.side = o.side || ""; part.auto = o.auto !== false;
@@ -332,12 +351,12 @@ export function addExtras(viewer) {
     const prof = [[0.00001, 0.00165], [0.0009, 0.00135], [0.0022, 0.00078], [0.0034, 0.00028], [R, 0.00002], [R, -0.00012], [0.0034, 0.00014], [0.0022, 0.00064], [0.0009, 0.00121], [0.00001, 0.0015]].map(([r, h]) => new THREE.Vector2(r, h));
     add("X_DRUM_" + S, "x eardrum", "ear", merge([at(new THREE.LatheGeometry(prof, 56), E.c, drumQ), at(new THREE.TorusGeometry(R, 0.00034, 10, 56), E.c, new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), E.n))]), "drum", { side: S, noClip: true });
     // Gehörknöchelchen
-    add("X_MALLEUS_" + S, "x malleus", "ear", merge([
+    add("X_MALLEUS_" + S, "x malleus", "ear", real("R_MALLEUS", s) || merge([
       taperTube([E.umbo, M(0.0013, 0.0016), M(0.0009, 0.0031), M(0.0013, 0.0044), M(0.0019, 0.0054)], [0.0002, 0.00027, 0.00036, 0.00034, 0.0005]),   // Griff und Hals
       blob(M(0.0005, 0.0032), 0.00042, 0.00042, 0.00042),                                                                                             // kurzer Fortsatz
       blob(E.malleusHead, 0.00115, 0.0014, 0.00115),                                                                                                  // Kopf
     ]), "ossicle", { side: S, noClip: true });
-    add("X_INCUS_" + S, "x incus", "ear", merge([
+    add("X_INCUS_" + S, "x incus", "ear", real("R_INCUS", s) || merge([
       blob(E.incusBody, 0.0013, 0.00115, 0.0012),
       taperTube([E.incusBody, M(0.0040, 0.0059, -0.0026), M(0.0043, 0.0057, -0.0040)], [0.0008, 0.0005, 0.00026]),                                  // kurzer Schenkel nach hinten
       taperTube([E.incusBody, M(0.0040, 0.0042, -0.0010), M(0.0043, 0.0024, -0.0008), M(0.0049, 0.0020, -0.0008)], [0.0007, 0.0004, 0.00027, 0.0003]), // langer Schenkel mit Linsenfortsatz
@@ -346,7 +365,7 @@ export function addExtras(viewer) {
     const w = F.nrm.clone().multiplyScalar(0.5).addScaledVector(F.up, 0.86).normalize();
     const sh = E.stapesHead, fp = E.footplate, midS = sh.clone().lerp(fp, 0.55);
     const crus = (k) => taperTube([sh, midS.clone().addScaledVector(w, k * 0.00105), fp.clone().addScaledVector(w, k * 0.00115)], [0.00022, 0.00017, 0.0002], { seg: 10 });
-    add("X_STAPES_" + S, "x stapes", "ear", merge([blob(sh, 0.00036, 0.00036, 0.00036), crus(1), crus(-1), blob(fp, 0.00022, 0.0016, 0.00075, 0, [F.d, w, F.d.clone().cross(w).normalize()])]), "ossicle", { side: S, noClip: true });
+    add("X_STAPES_" + S, "x stapes", "ear", real("R_STAPES", s) || merge([blob(sh, 0.00036, 0.00036, 0.00036), crus(1), crus(-1), blob(fp, 0.00022, 0.0016, 0.00075, 0, [F.d, w, F.d.clone().cross(w).normalize()])]), "ossicle", { side: S, noClip: true });
     // Hörschnecke: Schneckenhaus mit zweieinhalb aneinanderliegenden Windungen, zur Spitze hin enger
     const axis = F.nrm.clone().multiplyScalar(0.78).addScaledVector(F.d, -0.3).addScaledVector(F.up, -0.18).normalize();
     const toV = E.vest.clone().sub(E.cochC); toV.addScaledVector(axis, -toV.dot(axis)).normalize();
@@ -356,11 +375,11 @@ export function addExtras(viewer) {
       const t = i / 120, a = t * 2.6 * Math.PI * 2, r = 0.0036 * (1 - 0.76 * t);
       cp.push(E.cochC.clone().addScaledVector(toV, Math.cos(a) * r).addScaledVector(e2, Math.sin(a) * r).addScaledVector(axis, 0.0040 * t)); cr.push(0.00158 * (1 - 0.56 * t));
     }
-    add("X_COCHLEA_" + S, "x cochlea", "ear", taperTube(cp, cr, { seg: 16, steps: 260 }), "labyrinth", { side: S, noClip: true });
+    add("X_COCHLEA_" + S, "x cochlea", "ear", real("R_COCHLEA", s) || taperTube(cp, cr, { seg: 16, steps: 260 }), "labyrinth", { side: S, noClip: true });
     // Vorhof und drei Bogengänge, etwa rechtwinklig zueinander, jeweils mit Ampulle
     const B = E.vest;
     const loop = (c, a1, a2, r) => { const pts = []; for (let i = 0; i <= 20; i++) { const a = -0.62 + (i / 20) * (Math.PI + 1.24); pts.push(c.clone().addScaledVector(a1, Math.cos(a) * r).addScaledVector(a2, Math.sin(a) * r)); } return taperTube(pts, [0.00062, 0.0004, 0.0004, 0.0004, 0.00046], { seg: 10, steps: 60 }); };
-    add("X_CANALS_" + S, "x semicircular canals", "ear", merge([
+    add("X_CANALS_" + S, "x semicircular canals", "ear", real("R_VESTIBULE", s) || merge([
       blob(B, 0.0023, 0.0021, 0.0021),
       loop(B.clone().addScaledVector(F.up, 0.0016).addScaledVector(F.d, 0.0006), F.d, F.up, 0.0031),                                                   // oberer
       loop(B.clone().addScaledVector(F.up, 0.0012).addScaledVector(F.nrm, -0.0012), F.nrm.clone().negate(), F.up, 0.0029),                             // hinterer
@@ -368,7 +387,7 @@ export function addExtras(viewer) {
       taperTube([B, B.clone().lerp(cp[0], 0.6), cp[0]], [0.0015, 0.0015, 0.0015], { seg: 12 }),
     ]), "labyrinth", { side: S, noClip: true });
     const nEnd = E.cochC.clone().addScaledVector(F.d, 0.0105).addScaledVector(F.up, 0.0030);
-    add("X_NERVE_" + S, "x auditory nerve", "ear", merge([
+    add("X_NERVE_" + S, "x auditory nerve", "ear", real("R_NERVE", s) || merge([
       taperTube([E.cochC.clone().addScaledVector(axis, 0.0004), E.cochC.clone().addScaledVector(F.d, 0.0045).addScaledVector(F.up, 0.0012), nEnd], [0.0009, 0.0011, 0.0012]),
       taperTube([B.clone().addScaledVector(F.d, 0.0012), B.clone().addScaledVector(F.d, 0.0052).addScaledVector(F.up, 0.0014), nEnd], [0.0006, 0.0008, 0.0009]),
     ]), "nerve", { side: S, noClip: true });

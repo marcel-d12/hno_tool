@@ -271,7 +271,7 @@ const grommet = {
     const { F, E, spot } = ctx.P, M = E.M, s = ctx.P.s, x = (px) => s * px;   // Bild ist für die rechte Seite gespiegelt
     if (step === 0) return [
       { at: F.P(0.008, 1.582), key: "earCanal", dx: x(40), dy: 110 }, { at: M(0.0003, 0.0034), key: "eardrum", dx: x(80), dy: -120 },
-      { at: E.malleusHead, key: "ossicles", dx: x(10), dy: -150 }, { at: E.cochC, key: "cochlea", dx: x(-130), dy: 60 }, { at: E.canals, key: "balance", dx: x(-110), dy: -120 },
+      { at: E.malleusHead, key: "ossicles", dx: x(10), dy: -150 }, { at: E.lab.cochlea, key: "cochlea", dx: x(-130), dy: 60 }, { at: E.lab.canals, key: "balance", dx: x(-110), dy: -120 },
       { at: M(0.004, -0.0042), key: "middleEar", dx: x(60), dy: 170 }, { at: F.P(0.05, 1.5712), key: "tube", dx: x(-40), dy: 110 },
     ];
     if (step === 1) return [
@@ -521,12 +521,38 @@ const fess = {
     P.clear.speed = 0.13;
     P.airIn = flow(ctx, new Flow(v.scene, new THREE.CatmullRomCurve3([V(s * 0.0075, 1.568, 0.08), V(s * 0.0092, 1.578, 0.056), V(s * 0.0098, 1.5842, z), V(s * 0.0125, 1.5858, z), V(s * 0.0165, 1.5852, z), V(s * 0.0205, 1.5832, z), V(c.x - s * 0.004, c.y + 0.004, z), V(c.x, c.y - 0.002, z)]), 7, 0x2f7de1, 0.0006));
     P.airIn.speed = 0.2;
+    // zweites Bild: so sieht es die Ärztin durch das Endoskop im mittleren Nasengang. Dafür steht abseits des Kopfes eine eigene kleine Szene:
+    // links/rechts Nasenscheidewand und seitliche Nasenwand, oben die mittlere, unten die untere Nasenmuschel, dazwischen die Öffnung der Kieferhöhle.
+    { const O = V(0, 3, 0), G = obj(ctx, new THREE.Group()); G.position.copy(O);
+      const pm = (c, o = {}) => new THREE.MeshPhysicalMaterial({ color: c, roughness: o.rough ?? 0.3, clearcoat: o.coat ?? 0.9, clearcoatRoughness: 0.3, sheen: 0.4, sheenColor: new THREE.Color(0xffd2c0), side: o.side ?? THREE.FrontSide });
+      const tun = new THREE.CylinderGeometry(0.0088, 0.0012, 0.07, 44, 10, true); tun.rotateX(Math.PI / 2); tun.translate(0, 0, -0.03); tun.scale(0.66, 1, 1);
+      G.add(new THREE.Mesh(tun, pm(0xc46f72, { side: THREE.BackSide, rough: 0.42 })));
+      G.add(new THREE.Mesh(blob(V(-s * 0.0019, 0.0046, -0.025), 0.0018, 0.0046, 0.014, 0.03), pm(0xd47478)));                 // mittlere Nasenmuschel
+      G.add(new THREE.Mesh(blob(V(s * 0.002, -0.0072, -0.023), 0.0038, 0.003, 0.017, 0.03), pm(0xd0686e)));                   // untere Nasenmuschel
+      G.add(new THREE.Mesh(blob(V(s * 0.0062, 0.0002, -0.021), 0.0026, 0.0044, 0.0095, 0.04), pm(0xcf7a7c)));                 // seitliche Wand mit der Mündung
+      const Q = V(s * 0.0039, 0.0003, -0.0185), nq = V(-s * 0.86, 0, 0.5).normalize(), e1 = V(0, 1, 0), e2 = e1.clone().cross(nq).normalize();
+      const face = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(e2, e1, nq));
+      P.eHole = new THREE.Mesh(new THREE.CircleGeometry(0.00105, 28), new THREE.MeshBasicMaterial({ color: 0x1d0609, toneMapped: false }));
+      P.eRim = new THREE.Mesh(new THREE.TorusGeometry(0.00112, 0.00026, 10, 32), pm(0xe3a09c));
+      for (const m of [P.eHole, P.eRim]) { m.quaternion.copy(face); m.position.copy(Q).addScaledVector(nq, m === P.eHole ? 0.00022 : 0.00012); G.add(m); }
+      P.eSw = [[0.0001, 0.00085, 0.0013], [-0.0008, -0.0006, 0.00115], [0.0008, -0.0007, 0.0012], [0.0016, 0.0006, 0.001]].map(([a, b2, r]) => {
+        const m = new THREE.Mesh(blob(V(0, 0, 0), r, r * 0.95, r * 0.8, 0.05), pm(0xb3212d, { rough: 0.16, coat: 1 }));
+        m.userData.home = Q.clone().addScaledVector(e2, a).addScaledVector(e1, b2).addScaledVector(nq, 0.0003); m.position.copy(m.userData.home); G.add(m); return m; });
+      P.ePus = new THREE.Mesh(blob(V(0, -0.0009, 0), 0.0008, 0.0017, 0.0006, 0.06), new THREE.MeshPhysicalMaterial({ color: 0xcfc640, roughness: 0.2, clearcoat: 1, transparent: true, opacity: 0.92 }));
+      P.ePus.position.copy(Q).addScaledVector(nq, 0.0005); G.add(P.ePus);
+      P.eTool = obj(ctx, forceps(0.13, 0.0005, 0.0045)); P.eQ = O.clone().add(Q).addScaledVector(nq, 0.0006); P.eFrom = O.clone().add(V(s * 0.002, -0.012, 0.06));
+      const cam = new THREE.PerspectiveCamera(62, 1, 0.0004, 0.2), tgt = O.clone().add(V(s * 0.0026, 0.0001, -0.0195));
+      cam.position.copy(O).add(V(-s * 0.0012, 0.0006, -0.0055)); cam.up.set(0, 1, 0); cam.lookAt(tgt);
+      P.inset = { camera: cam, target: tgt, caption: "endoView", background: 0x120506,
+        before: () => { G.visible = true; P.eTool.visible = !!P.eToolOn; },
+        after: () => { G.visible = false; P.eTool.visible = false; } }; }
     ctx.P = P;
   },
   dispose(ctx) {
     const P = ctx.P;
     ctx.viewer.setGeometry(ctx.viewer.parts.get("X_AIRWAY"), airwayGeometry());
     ctx.viewer.setGeometry(P.ost, ostiumGeometry(P.s)); P.sinus.mat.color.copy(P.sinus.base);
+    ctx.viewer.inset = null;
     disposeCommon(ctx);
   },
   vis(ctx) {
@@ -548,6 +574,7 @@ const fess = {
   },
   update(ctx, step, t, dt) {
     const P = ctx.P, s = P.s, v = ctx.viewer;
+    v.inset = v.fly ? v.inset : step > 0 ? P.inset : null;
     const block = step === 0 ? 0 : step === 1 ? seg(t, 0.05, 0.4) : step === 2 ? 1 - seg(t, 0.32, 0.58) : 0;
     const level = step === 1 ? seg(t, 0.3, 0.92) * 0.78 : step === 2 ? 0.78 * (1 - seg(t, 0.6, 0.96)) : 0;
     const wide = step === 2 ? seg(t, 0.36, 0.6) : step === 3 ? 1 : 0;
@@ -567,6 +594,13 @@ const fess = {
     const tip = V(s * 0.008, 1.55, 0.13).lerp(V(s * 0.0098, 1.578, 0.058), inP);
     placeRod(P.scope, tip, V(s * 0.012, 1.52, 0.26)); P.light.position.copy(tip);
     if (P.tool.visible) grip(P.tool, 0.5 + 0.5 * Math.sin(t * 60));
+    // dasselbe im Endoskopbild
+    P.eRim.scale.setScalar(1 + 1.25 * wide); P.eHole.scale.setScalar(1 + 1.25 * wide);
+    for (const m of P.eSw) { const g = Math.max(0.03, block); m.visible = block > 0.04; m.scale.setScalar(g); }
+    const ooze = step === 2 ? seg(t, 0.56, 0.68) * (1 - seg(t, 0.84, 0.97)) : 0;
+    P.ePus.visible = ooze > 0.03; P.ePus.scale.set(1, Math.max(0.05, ooze), 1);
+    P.eToolOn = P.tool.visible; P.eTool.visible = false;
+    if (P.eToolOn) { grip(P.eTool, 0.5 + 0.5 * Math.sin(t * 60)); placeRod(P.eTool, P.eQ.clone().add(V(0, 0.0004 * Math.sin(t * 40), 0)), P.eFrom, 0.02 * (1 - seg(t, 0.3, 0.38)) + 0.02 * seg(t, 0.6, 0.66)); }
     if (P.tool.visible) placeRod(P.tool, V(s * (0.0135 + 0.002 * Math.sin(t * 40)), 1.5856, 0.052), V(s * 0.004, 1.515, 0.26), 0.03 * (1 - seg(t, 0.3, 0.38)) + 0.03 * seg(t, 0.6, 0.66));
   },
 };
@@ -602,9 +636,19 @@ const vocal = {
     P.air.speed = 0.3;
     P.depth = obj(ctx, new THREE.Mesh(new THREE.CircleGeometry(0.011, 32), new THREE.MeshBasicMaterial({ color: 0x4a2226, toneMapped: false })));
     P.depth.rotation.x = -Math.PI / 2; P.depth.position.set(0, 1.4755, 0.005);
+    // zweites Bild im ersten Schritt: der Blick von oben auf die Stimmlippen, wie ihn die Ärztin durch das Laryngoskop hat
+    { const T = V(0, 1.4885, 0.0066), cam = new THREE.PerspectiveCamera(31, 1, 0.002, 0.3);
+      cam.position.copy(T).addScaledVector(V(0, 1, 0.42).normalize(), 0.046); cam.up.set(0, 0, -1); cam.lookAt(T);
+      const keepOn = new Set(["X_VF_L", "X_VF_R", ...ids(v, /^Thyroid cartilage$|Cricoid|arytenoid cartilage|^Trachea$/)]);
+      let keep = null;
+      P.inset = { camera: cam, target: T, caption: "laryngoView", background: 0x1c0d0e,
+        before: () => { keep = []; for (const p of v.parts.values()) if (!keepOn.has(p.id) && p.mesh.visible) { keep.push(p.mesh); p.mesh.visible = false; }
+          for (const w of P.air.items) if (w.visible) { keep.push(w); w.visible = false; }
+          P.collar.visible = P.depth.visible = true; },
+        after: () => { for (const m of keep) m.visible = true; P.collar.visible = P.depth.visible = false; } }; }
     P.time = 0; ctx.P = P;
   },
-  dispose(ctx) { const P = ctx.P; ctx.viewer.setGeometry(ctx.viewer.parts.get("X_AIRWAY"), airwayGeometry()); P.f[0].mesh.remove(P.polyp); P.f.forEach((p) => { p.mesh.rotation.y = 0; }); disposeCommon(ctx); },
+  dispose(ctx) { const P = ctx.P; ctx.viewer.inset = null; ctx.viewer.setGeometry(ctx.viewer.parts.get("X_AIRWAY"), airwayGeometry()); P.f[0].mesh.remove(P.polyp); P.f.forEach((p) => { p.mesh.rotation.y = 0; }); disposeCommon(ctx); },
   vis(ctx, step) {
     const v = ctx.viewer;
     if (step === 0) return peel(ctx, ["X_AIRWAY", "X_VF_L", "X_VF_R", ...ids(v, /^Tongue$|^Trachea$|Epiglottis$|Cricoid|arytenoid cartilage|Hyoid bone|epiglottic ligament/)], Object.fromEntries(ids(v, /^Thyroid cartilage$|thyrohyoid|cricothyroid/).map((id) => [id, "ghost"])));
@@ -628,10 +672,10 @@ const vocal = {
   },
   update(ctx, step, t, dt) {
     const P = ctx.P; P.time += dt;
+    ctx.viewer.inset = ctx.viewer.fly ? ctx.viewer.inset : step === 0 ? P.inset : null;
     // Zyklus: atmen (offen) und sprechen (geschlossen, schwingend)
     const cyc = (P.time % 6) / 6;
     let open = cyc < 0.42 ? 1 : cyc < 0.52 ? 1 - ease((cyc - 0.42) / 0.1) : cyc < 0.9 ? 0 : ease((cyc - 0.9) / 0.1);
-    if (step === 0) open = 0.75;
     const speaking = open < 0.05;
     let gap = 0, polyp = 0, vib = 1;
     if (step === 1) { polyp = seg(t, 0.05, 0.5); gap = 0.085 * polyp; vib = 1 - 0.55 * polyp; }

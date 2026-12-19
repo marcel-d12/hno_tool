@@ -52,13 +52,15 @@ const T = {
   resetAll: ["Zurück zum Start", "Back to start", "العودة إلى البداية", "Назад до початку", "Вернуться к началу"],
   playPause: ["Abspielen / Anhalten", "Play / pause", "تشغيل / إيقاف", "Відтворити / пауза", "Воспроизвести / пауза"],
   scrub: ["Im Schritt vor und zurück", "Move back and forth within the step", "التنقل داخل الخطوة", "Вперед і назад у межах кроку", "Вперёд и назад внутри шага"],
+  endoView: ["Blick durch das Endoskop", "View through the endoscope", "المنظر عبر المنظار", "Вигляд крізь ендоскоп", "Вид через эндоскоп"],
+  laryngoView: ["Blick des Arztes auf die Stimmlippen", "The doctor’s view of the vocal folds", "منظر الطبيب للحبال الصوتية", "Вигляд лікаря на голосові складки", "Взгляд врача на голосовые складки"],
   scopeView: ["Blick durch das Mikroskop", "View through the microscope", "المنظر عبر المجهر", "Вигляд крізь мікроскоп", "Вид через микроскоп"],
   menu: ["Menü", "Menu", "القائمة", "Меню", "Меню"],
   hint: ["Tippe eine Struktur an oder wähle einen Eingriff.", "Tap a structure or choose a procedure.", "اضغط على بنية أو اختر إجراءً.", "Торкніться структури або оберіть втручання.", "Коснитесь структуры или выберите вмешательство."],
   left: ["links", "left", "يسار", "ліворуч", "слева"],
   right: ["rechts", "right", "يمين", "праворуч", "справа"],
   structures: ["Strukturen", "structures", "بنية", "структур", "структур"],
-  credit: ["Anatomie: BodyParts3D, © DBCLS, CC BY 4.0", "Anatomy: BodyParts3D, © DBCLS, CC BY 4.0", "التشريح: BodyParts3D, © DBCLS, CC BY 4.0", "Анатомія: BodyParts3D, © DBCLS, CC BY 4.0", "Анатомия: BodyParts3D, © DBCLS, CC BY 4.0"],
+  credit: ["Anatomie: BodyParts3D, © DBCLS, CC BY 4.0 · Z-Anatomy, CC BY-SA 4.0", "Anatomy: BodyParts3D, © DBCLS, CC BY 4.0 · Z-Anatomy, CC BY-SA 4.0", "التشريح: BodyParts3D, © DBCLS, CC BY 4.0 · Z-Anatomy, CC BY-SA 4.0", "Анатомія: BodyParts3D, © DBCLS, CC BY 4.0 · Z-Anatomy, CC BY-SA 4.0", "Анатомия: BodyParts3D, © DBCLS, CC BY 4.0 · Z-Anatomy, CC BY-SA 4.0"],
 };
 const IDX = { de: 0, en: 1, ar: 2, uk: 3, ru: 4 };
 export const t = (key, lang) => (T[key] ? T[key][IDX[lang] ?? 0] : key);

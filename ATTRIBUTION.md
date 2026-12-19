@@ -18,8 +18,17 @@ Halsansatz mit geschlossenen Schnittkanten, berechneter Weichteilkörper aus der
 berechnet, eigene Gruppierung und Farben. BodyParts3D zeigt einen erwachsenen männlichen Referenzkörper und bildet
 nicht jede Struktur oder Variante ab.
 
-Mittel- und Innenohr, Mandeln, Nebenhöhlen, Stimmlippen und die Nasenscheidewand der Animation sind nicht Teil von
-BodyParts3D, sondern eigene vereinfachte Geometrie (`js/extras.js`).
+Gehörknöchelchen (Hammer, Amboss, Steigbügel), Hörschnecke, Vorhof mit Bogengängen und Hörnerv stammen aus
+[Z-Anatomy](https://www.z-anatomy.com/) (https://github.com/Z-Anatomy/The-blend), lizenziert unter
+[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Z-Anatomy baut selbst auf BodyParts3D auf.
+
+Änderungen für dieses Projekt (`scripts/build-real.mjs`): Export der sechs Netze der linken Seite aus `Startup.blend`,
+Umrechnung der Achsen, starre Verschiebung, Drehung und Skalierung (Faktor 0,86) als Ganzes auf das Trommelfell des
+Modells, Quantisierung auf 16 Bit, rechte Seite durch Spiegeln. Die Datei `models/real.json` ist damit eine Bearbeitung
+von Z-Anatomy und steht ebenfalls unter CC BY-SA 4.0 (Namensnennung, Weitergabe unter gleichen Bedingungen).
+
+Trommelfell, Gehörgang, Paukenhöhle, Ohrtrompete, Mandeln, Nebenhöhlen, Stimmlippen und die Nasenscheidewand der
+Animation sind eigene vereinfachte Geometrie (`js/extras.js`).
 
 ## Software
 

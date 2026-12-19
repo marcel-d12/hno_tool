@@ -1,7 +1,7 @@
 // Oberfläche: verbindet 3D-Ansicht, Eingriffe, Freitext, Sprachen und Vorlesen.
 import * as THREE from "three";
 import { Viewer, GROUPS } from "./viewer.js";
-import { addExtras, EXTRA_SETS } from "./extras.js";
+import { addExtras, loadReal, EXTRA_SETS } from "./extras.js";
 import { Player, PROCEDURES } from "./procedures.js";
 import { PROC_TEXT } from "./texts.js";
 import { displayName, groupLabel } from "./names.js";
@@ -41,7 +41,7 @@ tts.muted = pref.get("mute", "0") === "1";
 readAccessFromHash();
 const viewer = new Viewer($("view"), $("labels"));
 const player = new Player(viewer);
-viewer.insetEl = $("scope"); viewer.onInset = () => layoutStage();
+viewer.insetEl = $("scope"); viewer.onInset = () => { $("scope-cap").textContent = t((viewer.inset && viewer.inset.caption) || "scopeView", state.lang); layoutStage(); };
 window.__hno = { viewer, player, state, mute: () => { tts.muted = true; } };   // für Tests und zum Ausprobieren in der Konsole
 
 // ---- Sprache und feste Texte ----------------------------------------------
@@ -60,7 +60,7 @@ function applyLang() {
   $("close").innerHTML = ICON.close; $("close").setAttribute("aria-label", t("close", L));
   $("replay").innerHTML = ICON.replay; $("replay").title = t("replay", L); $("replay").setAttribute("aria-label", t("replay", L));
   $("menu").innerHTML = ICON.menu + `<span>${t("procedures", L)}</span>`; $("menu").setAttribute("aria-label", t("menu", L));
-  $("reset2").textContent = "↺ " + t("resetAll", L); $("scope-cap").textContent = t("scopeView", L);
+  $("reset2").textContent = "↺ " + t("resetAll", L); $("scope-cap").textContent = t((viewer.inset && viewer.inset.caption) || "scopeView", L);
   $("play").title = t("playPause", L); $("play").setAttribute("aria-label", t("playPause", L)); $("scrub").setAttribute("aria-label", t("scrub", L));
   $("prev").textContent = t("prev", L);
   $("disclaimer").textContent = t("disclaimer", L); $("credit").textContent = t("credit", L);
@@ -344,8 +344,8 @@ window.addEventListener("resize", () => renderCard());
 
 // ---- Start ----------------------------------------------------------------
 applyLang();
-viewer.load("./models/", (p) => { $("loader-bar").style.width = Math.round(p * 100) + "%"; }).then(() => {
-  addExtras(viewer); applyView();
+viewer.load("./models/", (p) => { $("loader-bar").style.width = Math.round(p * 100) + "%"; }).then(() => loadReal("./models/")).then((real) => {
+  addExtras(viewer, real); applyView(); if (window.__hno) window.__hno.real = real;
   $("loader").classList.add("gone");
   setStatus(t("hint", state.lang));
   window.ready = true;
