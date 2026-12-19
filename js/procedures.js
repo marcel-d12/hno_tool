@@ -171,7 +171,7 @@ const COR = (z) => ({ n: V(0, 0, -1), p: V(0, 1.57, z) });                      
 // ---------------------------------------------------------------------------
 // 1. Paukenröhrchen
 const grommet = {
-  id: "grommet", sided: true, secs: [8, 9, 18, 8],
+  id: "grommet", sided: true, secs: [8, 10, 20, 15],
   setup(ctx) {
     const s = sideOf(ctx.side), E = earGeo(s), F = E.F, v = ctx.viewer, S = ctx.side;
     const P = { s, F, E };
@@ -188,14 +188,49 @@ const grommet = {
     const prof = [[0.00052, -0.001], [0.00125, -0.001], [0.00125, -0.0006], [0.00072, -0.0006], [0.00072, 0.0006], [0.00125, 0.0006], [0.00125, 0.001], [0.00052, 0.001], [0.00052, -0.001]].map(([r, h]) => new THREE.Vector2(r, h));
     P.tube = obj(ctx, new THREE.Mesh(new THREE.LatheGeometry(prof, 32), mat(0x12b5a6, { rough: 0.25 })));
     P.tube.quaternion.copy(quatY(E.n));
-    // Parazentesemesser: schmale Lanzette am dünnen Schaft
-    const blade = new THREE.ConeGeometry(0.00075, 0.0032, 4); blade.rotateX(Math.PI); blade.translate(0, 0.0016, 0); blade.scale(1, 1, 0.22);
+    // Bajonettgriff wie bei Ohrinstrumenten: dünner Arbeitsschaft, Knick aus der Blickachse, geriffelter Griff
+    const bayonet = (g, r, from) => {
+      const steel = STEEL();
+      g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(0, from, 0), V(0, 0.034, 0), V(0, 0.04, 0.003), V(0, 0.046, 0.009), V(0, 0.052, 0.0115), V(0, 0.062, 0.012)], false, "catmullrom", 0.2), 40, r, 10), steel));
+      for (let i = 0; i < 10; i++) { const c = new THREE.CylinderGeometry(r * 3.2, r * 3.2, 0.0034, 10); c.translate(0, 0.064 + i * 0.0042, 0.012); g.add(new THREE.Mesh(c, steel)); }
+    };
+    // Parazentesemesser: flache, lanzettförmige Klinge
     P.knife = obj(ctx, new THREE.Group());
-    P.knife.add(new THREE.Mesh(blade, mat(0xdfe5ea, { metal: true, rough: 0.2 })));
-    { const g = new THREE.CylinderGeometry(0.00032, 0.0005, 0.06, 12); g.translate(0, 0.0332, 0); P.knife.add(new THREE.Mesh(g, mat(0xb9c2cb, { metal: true }))); }
-    // Sauger: dünnes Röhrchen
+    { const blade = new THREE.ConeGeometry(0.00105, 0.0052, 4); blade.rotateX(Math.PI); blade.translate(0, 0.0026, 0); blade.scale(1, 1, 0.16);
+      P.knife.add(new THREE.Mesh(blade, mat(0xf2f5f7, { metal: true, rough: 0.12 }))); bayonet(P.knife, 0.00034, 0.005); }
+    // Sauger: dünne Kanüle mit Fingerplatte und Schlauch
     P.suction = obj(ctx, new THREE.Group());
-    { const g = new THREE.CylinderGeometry(0.00055, 0.00075, 0.065, 14, 1, true); g.translate(0, 0.0325, 0); P.suction.add(new THREE.Mesh(g, mat(0x9fb1c2, { metal: true }))); }
+    { const g = new THREE.CylinderGeometry(0.00052, 0.00052, 0.034, 14, 1, true); g.translate(0, 0.017, 0); P.suction.add(new THREE.Mesh(g, STEEL())); bayonet(P.suction, 0.0006, 0.033);
+      P.suction.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(0, 0.104, 0.012), V(0, 0.12, 0.014), V(0, 0.14, 0.024), V(0, 0.15, 0.045)]), 20, 0.0021, 10), mat(0x9fb5a8, { rough: 0.5, opacity: 0.85 }))); }
+    // Ohrtrichter im Gehörgangseingang
+    { const g = new THREE.CylinderGeometry(0.0088, 0.0031, 0.021, 40, 1, true); g.translate(0, 0.0105, 0);
+      P.speculum = obj(ctx, new THREE.Mesh(g, mat(0xdfe5ea, { rough: 0.25, opacity: 0.3 }))); P.speculum.material.depthWrite = false; P.speculum.renderOrder = 5;
+      P.speculum.quaternion.copy(quatY(P.axis)); P.speculum.position.copy(P.spot).addScaledVector(P.axis, 0.0135); }
+    // Lichtreflex vorn unten auf dem gesunden Trommelfell
+    { const g = new THREE.CircleGeometry(0.0021, 3, -0.32, 0.64);
+      P.reflex = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false, toneMapped: false }));
+      const dn = E.F.up.clone().multiplyScalar(-1).addScaledVector(E.F.nrm, 0.75).normalize();          // nach vorn unten
+      const dn2 = dn.clone().addScaledVector(E.n, -dn.dot(E.n)).normalize();
+      P.reflex.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(dn2, E.n.clone().cross(dn2).normalize(), E.n));
+      P.reflex.position.copy(E.c).addScaledVector(dn2, 0.0006).addScaledVector(E.n, -0.0011); P.reflex.renderOrder = 6;
+      obj(ctx, P.reflex); }
+    // Luftbläschen im Erguss, direkt hinter dem Trommelfell
+    P.bubbles = [[0.0012, 0.0008, 0.0012], [0.0016, -0.0004, -0.0014], [0.0011, 0.0016, -0.0004], [0.0019, 0.0002, 0.0002], [0.0013, -0.0012, 0.0016]].map(([a, dy, off], i) => {
+      const m = obj(ctx, new THREE.Mesh(new THREE.SphereGeometry(0.00028 + 0.00012 * (i % 3), 14, 10), new THREE.MeshPhysicalMaterial({ color: 0xfff6d8, roughness: 0.05, clearcoat: 1, transparent: true, opacity: 0.75 })));
+      m.userData.home = E.M(a, dy, off); m.userData.ph = i * 1.7; return m;
+    });
+    // zweites Bild: Blick wie durch das Ohrmikroskop gerade auf das Trommelfell; ein eigener Hauttrichter ersetzt dort den gebogenen Gehörgang
+    { const cam = new THREE.PerspectiveCamera(34, 1, 0.0006, 0.2), dirc = E.n.clone().multiplyScalar(-1).addScaledVector(P.axis, 0.35).normalize();
+      cam.position.copy(E.c).addScaledVector(dirc, 0.0165); cam.up.copy(E.F.up); cam.lookAt(E.c);
+      const tg = new THREE.CylinderGeometry(0.0075, EAR.drumR * 1.04, 0.019, 48, 1, true); tg.translate(0, 0.0095, 0);
+      P.tunnel = obj(ctx, new THREE.Mesh(tg, new THREE.MeshStandardMaterial({ color: 0xd49c82, roughness: 0.7, side: THREE.BackSide })));
+      P.tunnel.quaternion.copy(quatY(dirc)); P.tunnel.position.copy(E.c).addScaledVector(E.n, 0.0002);
+      const canal = v.parts.get(`X_CANAL_${S}`); let keep = null;
+      P.inset = { camera: cam, target: E.c.clone(),
+        before: () => { const dots = [...P.sound.items, ...P.air.items, ...P.drain.items];
+          keep = [canal.mesh.visible, P.speculum.visible, dots.map((w) => w.visible), dots];
+          canal.mesh.visible = false; P.speculum.visible = false; P.tunnel.visible = true; for (const w of dots) w.visible = false; },
+        after: () => { canal.mesh.visible = keep[0]; P.speculum.visible = keep[1]; P.tunnel.visible = false; keep[3].forEach((w, i) => { w.visible = keep[2][i]; }); } }; }
     // Fasszange: Schaft mit zwei feinen Branchen, die das Röhrchen halten
     P.forceps = obj(ctx, new THREE.Group());
     for (const k of [1, -1]) { const g = new THREE.CylinderGeometry(0.00016, 0.00026, 0.0075, 8); g.translate(0, 0.00375, 0); const m = new THREE.Mesh(g, mat(0xc9d1d9, { metal: true })); m.rotation.z = k * 0.19; m.position.set(k * 0.0014, 0.0004, 0); P.forceps.add(m); m.userData.k = k; }
@@ -215,6 +250,7 @@ const grommet = {
     for (const k of ["DRUM", "MALLEUS", "INCUS", "STAPES"]) P.parts[k].mesh.position.set(0, 0, 0);
     P.parts.DRUM.mat.color.copy(P.parts.DRUM.base); P.parts.COCHLEA.mat.emissive.setHex(0); P.parts.TUBE.mat.color.copy(P.parts.TUBE.base);
     ctx.viewer.setGeometry(P.parts.TUBE, tubeGeometry(P.s, 0));
+    ctx.viewer.inset = null;
     disposeCommon(ctx);
   },
   vis(ctx, step) {
@@ -249,7 +285,8 @@ const grommet = {
       { at: M(0.0003, 0.0034), key: "eardrum", dx: x(140), dy: -130 }, { at: M(0.0042, -0.0046), key: "fluid", dx: x(-150), dy: 150, when: [0, 0.6] },
     ];
     return [
-      { at: spot, key: "grommet", dx: x(120), dy: 140, hot: true }, { at: M(0.0045, 0.002), key: "airIn", dx: x(-150), dy: 150, hot: true },
+      { at: spot, key: "grommet", dx: x(120), dy: 140, hot: true, when: [0, 0.68] }, { at: M(0.0045, 0.002), key: "airIn", dx: x(-150), dy: 150, hot: true, when: [0, 0.68] },
+      { at: spot, key: "tubeOut", dx: x(120), dy: 140, hot: true, when: [0.68, 2] },
       { at: M(0.0003, 0.0034), key: "eardrum", dx: x(110), dy: -120 }, { at: F.P(0.05, 1.5712), key: "tube", dx: x(-60), dy: 90 },
     ];
   },
@@ -277,25 +314,37 @@ const grommet = {
         for (const m of P.forceps.children) if (m.userData.k) m.position.x = m.userData.k * (0.0014 + 0.0007 * open);
       }
     }
-    if (step === 3) { tube = 1; cut = 1; pinch = 1 - 0.6 * seg(t, 0.35, 0.9); }
+    // danach: Luft strömt, nach Monaten wandert das Röhrchen heraus und das Loch schließt sich
+    const leave = step === 3 ? ease(seg(t, 0.68, 0.86)) : 0, heal = step === 3 ? seg(t, 0.84, 0.97) : 0;
+    if (step === 3) { tube = 1; cut = 1 - heal; pinch = 1 - 0.75 * seg(t, 0.15, 0.6); }
+    v.inset = v.fly ? v.inset : P.inset;
+    P.speculum.visible = step === 2;
     if (Math.abs(fluid - P.level) > 0.012 || (fluid === 0) !== (P.level === 0)) { P.level = fluid; v.setGeometry(P.fluid, tympanumGeometry(P.s, Math.max(0.02, fluid), 0.0003)); }
     P.fluid.mesh.visible = fluid > 0.03;
     // Ohrtrompete: geschwollene Schleimhaut schnürt die Engstelle zu
     if (Math.abs(pinch - P.pinch) > 0.03 || (pinch === 0) !== (P.pinch === 0) || (pinch === 1) !== (P.pinch === 1)) { P.pinch = pinch; v.setGeometry(P.parts.TUBE, tubeGeometry(P.s, pinch)); }
     lerpColor(P.parts.TUBE.mat, 0xc46f72, 0xb8434b, pinch * 0.8);
-    P.slit.visible = cut > 0.02 && tube < 0.5; P.slit.scale.set(0.0012 * cut, 0.00024, 0.00012);
+    P.slit.visible = cut > 0.02 && (tube < 0.5 || leave > 0.6); P.slit.scale.set(0.0012 * cut, 0.00024, 0.00012);
     // Röhrchen: erst an der Zange vor dem Trommelfell, dann im Schnitt
-    P.tube.visible = step === 3 || (step === 2 && t >= 0.66);
+    P.tube.visible = (step === 3 && leave < 0.99) || (step === 2 && t >= 0.66);
     const seat = P.spot.clone();
-    if (step === 2 && t < 0.87) P.tube.position.copy(seat).addScaledVector(P.axis, 0.03 * (1 - seg(t, 0.66, 0.76)) + 0.0021 * (1 - tube)); else P.tube.position.copy(seat);
+    if (step === 2 && t < 0.87) P.tube.position.copy(seat).addScaledVector(P.axis, 0.03 * (1 - seg(t, 0.66, 0.76)) + 0.0021 * (1 - tube)); else P.tube.position.copy(seat).addScaledVector(P.axis, 0.006 * leave).addScaledVector(E.F.up, -0.004 * leave * leave);
+    P.tube.scale.setScalar(1 - 0.5 * seg(leave, 0.6, 1));
     // Schall: mit Flüssigkeit schwingt das Trommelfell kaum, die Wellen enden gedämpft
     const damp = clamp01(fluid / 0.5), busy = step === 2 && t < 0.97;
     P.sound.strength = busy ? 0 : 1 - 0.55 * damp; P.sound.color(damp > 0.5 ? 0xd9482b : 0x2f7de1); P.sound.update(dt);
     const amp = busy ? 0 : (1 - 0.88 * damp) * 0.00022 * Math.sin(P.time * 22);
-    for (const [k, f] of [["DRUM", 0.8], ["MALLEUS", 1], ["INCUS", 0.9], ["STAPES", 0.8]]) P.parts[k].mesh.position.copy(E.F.d).multiplyScalar(amp * f);
+    for (const [k, f] of [["DRUM", 0.8], ["MALLEUS", 1], ["INCUS", 0.9], ["STAPES", 0.8]]) P.parts[k].mesh.position.copy(E.F.d).multiplyScalar(amp * f + (k === "STAPES" ? 0 : 0.00028 * damp));
     lerpColor(P.parts.DRUM.mat, 0xe6ddd2, 0xcf9d3c, damp * 0.7);
     P.parts.COCHLEA.mat.emissive.setRGB(0.05, 0.16, 0.5).multiplyScalar(busy ? 0 : (1 - damp) * (0.5 + 0.5 * Math.sin(P.time * 5)));
-    P.air.visible = step === 3; P.air.update(dt);
+    P.air.visible = step === 3 && leave < 0.05; P.air.update(dt);
+    // Trommelfell: gesund mit Lichtreflex, beim Erguss matt, bernsteinfarben und nach innen gezogen
+    P.reflex.visible = damp < 0.25 && !(step === 2 && t > 0.05); P.reflex.material.opacity = 0.55 * (1 - damp * 4);
+    P.reflex.position.copy(P.reflexHome || (P.reflexHome = P.reflex.position.clone())).add(P.parts.DRUM.mesh.position);
+    for (const b of P.bubbles) {
+      b.visible = fluid > 0.35; if (!b.visible) continue;
+      b.position.copy(b.userData.home).addScaledVector(E.F.up, 0.00035 * Math.sin(P.time * 1.3 + b.userData.ph) - 0.0022 * (0.86 - fluid));
+    }
     P.drain.visible = step === 0 || (step === 3 && pinch < 0.5); P.drain.update(dt);
   },
 };

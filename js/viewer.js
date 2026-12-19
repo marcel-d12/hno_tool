@@ -271,6 +271,27 @@ export class Viewer {
     if (part.capMeshes) for (const m of part.capMeshes) m.geometry = geo;
   }
 
+  // Zweites kleines Bild (z. B. Blick durch das Ohrmikroskop): eigene Kamera, gezeichnet in das Fenster von insetEl
+  _renderInset() {
+    const el = this.insetEl, cfg = this.inset, on = !!cfg;
+    if (el && el.hidden === on) { el.hidden = !on; this.onInset && this.onInset(on); }
+    if (!on || !el) return;
+    const hole = el.querySelector(".hole") || el, r = hole.getBoundingClientRect(), c = this.canvas.getBoundingClientRect();
+    if (r.width < 8) return;
+    const x = r.left - c.left, y = c.bottom - r.bottom, R = this.renderer, cam = cfg.camera;
+    cam.aspect = r.width / r.height; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+    const kp = this.keyLight.position.clone(), kt = this.keyLight.target.position.clone(), fi = this.fillLight.intensity;
+    this.keyLight.position.copy(cam.position).add(new THREE.Vector3(0.002, 0.003, 0).applyQuaternion(cam.quaternion));
+    this.keyLight.target.position.copy(cfg.target); this.keyLight.target.updateMatrixWorld(); this.fillLight.intensity = fi * 0.4;
+    cfg.before && cfg.before();
+    const old = new THREE.Color(); R.getClearColor(old); const oa = R.getClearAlpha();
+    R.setScissorTest(true); R.setViewport(x, y, r.width, r.height); R.setScissor(x, y, r.width, r.height);
+    R.setClearColor(cfg.background ?? 0x1c0d0e, 1);
+    R.render(this.scene, cam);
+    R.setClearColor(old, oa); R.setScissorTest(false); R.setViewport(0, 0, c.width, c.height);
+    cfg.after && cfg.after();
+    this.keyLight.position.copy(kp); this.keyLight.target.position.copy(kt); this.keyLight.target.updateMatrixWorld(); this.fillLight.intensity = fi;
+  }
   resize() {
     const el = this.canvas.parentElement;
     const w = el.clientWidth, h = el.clientHeight;
@@ -556,6 +577,7 @@ export class Viewer {
     this.camera.far = dist + 2;
     this.camera.updateProjectionMatrix();
     this.renderer.render(this.scene, this.camera);
+    this._renderInset();
     this._placeLabels();
   }
 

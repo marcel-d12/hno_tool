@@ -12,6 +12,8 @@ const L = {
   fluid: { p: ["Flüssigkeit hinter dem Trommelfell", "Fluid behind the eardrum", "سائل خلف طبلة الأذن", "Рідина за перетинкою", "Жидкость за перепонкой"], m: ["Paukenerguss", "Middle ear effusion"] },
   tubeBlocked: { p: ["Ohrtrompete zugeschwollen", "Eustachian tube swollen shut", "قناة استاكيوس مسدودة", "Слухова труба набрякла", "Слуховая труба отекла"], m: ["Tubenbelüftungsstörung", "Eustachian tube dysfunction"] },
   grommet: { p: ["Paukenröhrchen", "Ear tube (grommet)", "أنبوب التهوية", "Вентиляційна трубочка", "Вентиляционная трубочка"], m: ["Paukenröhrchen", "Tympanostomy tube"] },
+  tubeOut: { p: ["Nach Monaten fällt das Röhrchen von selbst heraus, das Loch schließt sich", "After some months the tube falls out by itself and the hole closes", "بعد أشهر يسقط الأنبوب من تلقاء نفسه ويلتئم الثقب", "За кілька місяців трубочка випадає сама, отвір закривається", "Через несколько месяцев трубочка выпадает сама, отверстие закрывается"], m: ["Spontane Extrusion, Trommelfell verschließt sich", "Spontaneous extrusion, the perforation closes"] },
+  speculum: { p: ["Ohrtrichter", "Ear speculum", "قمع الأذن", "Вушна лійка", "Ушная воронка"], m: ["Ohrtrichter", "Ear speculum"] },
   airIn: { p: ["Luft gelangt ins Mittelohr", "Air reaches the middle ear", "الهواء يدخل الأذن الوسطى", "Повітря потрапляє в середнє вухо", "Воздух попадает в среднее ухо"] },
   // Mund und Rachen
   palate: { p: ["Gaumen", "Palate", "الحنك", "Піднебіння", "Нёбо"], m: ["Palatum", "Palate"] },

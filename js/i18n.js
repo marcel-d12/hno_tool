@@ -52,6 +52,7 @@ const T = {
   resetAll: ["Zurück zum Start", "Back to start", "العودة إلى البداية", "Назад до початку", "Вернуться к началу"],
   playPause: ["Abspielen / Anhalten", "Play / pause", "تشغيل / إيقاف", "Відтворити / пауза", "Воспроизвести / пауза"],
   scrub: ["Im Schritt vor und zurück", "Move back and forth within the step", "التنقل داخل الخطوة", "Вперед і назад у межах кроку", "Вперёд и назад внутри шага"],
+  scopeView: ["Blick durch das Mikroskop", "View through the microscope", "المنظر عبر المجهر", "Вигляд крізь мікроскоп", "Вид через микроскоп"],
   menu: ["Menü", "Menu", "القائمة", "Меню", "Меню"],
   hint: ["Tippe eine Struktur an oder wähle einen Eingriff.", "Tap a structure or choose a procedure.", "اضغط على بنية أو اختر إجراءً.", "Торкніться структури або оберіть втручання.", "Коснитесь структуры или выберите вмешательство."],
   left: ["links", "left", "يسار", "ліворуч", "слева"],

@@ -41,6 +41,7 @@ tts.muted = pref.get("mute", "0") === "1";
 readAccessFromHash();
 const viewer = new Viewer($("view"), $("labels"));
 const player = new Player(viewer);
+viewer.insetEl = $("scope"); viewer.onInset = () => layoutStage();
 window.__hno = { viewer, player, state, mute: () => { tts.muted = true; } };   // für Tests und zum Ausprobieren in der Konsole
 
 // ---- Sprache und feste Texte ----------------------------------------------
@@ -59,7 +60,7 @@ function applyLang() {
   $("close").innerHTML = ICON.close; $("close").setAttribute("aria-label", t("close", L));
   $("replay").innerHTML = ICON.replay; $("replay").title = t("replay", L); $("replay").setAttribute("aria-label", t("replay", L));
   $("menu").innerHTML = ICON.menu + `<span>${t("procedures", L)}</span>`; $("menu").setAttribute("aria-label", t("menu", L));
-  $("reset2").textContent = "↺ " + t("resetAll", L);
+  $("reset2").textContent = "↺ " + t("resetAll", L); $("scope-cap").textContent = t("scopeView", L);
   $("play").title = t("playPause", L); $("play").setAttribute("aria-label", t("playPause", L)); $("scrub").setAttribute("aria-label", t("scrub", L));
   $("prev").textContent = t("prev", L);
   $("disclaimer").textContent = t("disclaimer", L); $("credit").textContent = t("credit", L);
@@ -129,7 +130,7 @@ function setStatus(text, busy = false) { $("status").textContent = text || ""; $
 // Modell in die freie Fläche zwischen Bedienfeld und Karte rücken
 function layoutStage() {
   const W = window.innerWidth, H = window.innerHeight;
-  viewer.labelAvoid = [$("panel"), $("card")].filter((el) => !el.hidden).map((el) => el.getBoundingClientRect()).filter((r) => r.width);
+  viewer.labelAvoid = [$("panel"), $("card"), $("scope")].filter((el) => !el.hidden).map((el) => el.getBoundingClientRect()).filter((r) => r.width);
   if (window.matchMedia("(max-width: 860px)").matches) { viewer.viewAspect = null; viewer.setShift(0, $("card").hidden ? 0.06 : 0.2); return; }
   let lo = 0, hi = W;
   for (const el of [$("panel"), $("card")]) {
