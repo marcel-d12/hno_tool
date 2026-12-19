@@ -18,8 +18,8 @@ export const TISSUE = {
   elastic: { color: 0xe3d08f, rough: 0.45, coat: 0.25, cut: 0xd4be78, inner: true },
   ligament: { color: 0xe6dcc6, rough: 0.6, cut: 0xd6cab0 },
   brain: { color: 0xd9a9a0, rough: 0.5, coat: 0.3, cut: 0xe6bdb6 },
-  mucosa: { color: 0xd47478, rough: 0.35, coat: 0.6, cut: 0xc7666b, inner: true },
-  tongue: { color: 0xcf6c70, rough: 0.5, coat: 0.3, cut: 0xb9575c, inner: true },
+  mucosa: { color: 0xd47478, rough: 0.28, coat: 0.9, cut: 0xc7666b, inner: true },
+  tongue: { color: 0xcf6c70, rough: 0.42, coat: 0.6, cut: 0xb9575c, inner: true },
   gum: { color: 0xe08a90, rough: 0.4, coat: 0.5, cut: 0xd07a80, inner: true },
   tooth: { color: 0xf6f1e4, rough: 0.25, coat: 0.6, cut: 0xfbf6ea, inner: true },
   gland: { color: 0xd7a970, rough: 0.55, cut: 0xc79a62 },
@@ -30,12 +30,12 @@ export const TISSUE = {
   ossicle: { color: 0xf4ecd6, rough: 0.4, coat: 0.3, cut: 0xe6dcc0, inner: true },
   drum: { color: 0xe6ddd2, rough: 0.3, coat: 0.6, cut: 0xd8cfc4, inner: true },
   labyrinth: { color: 0x8fb4dc, rough: 0.35, coat: 0.4, cut: 0x7ea3cc },
-  wall: { color: 0xc46f72, rough: 0.5, coat: 0.3, cut: 0xc46f72 },          // Schleimhaut-Wand eines Hohlraums
+  wall: { color: 0xc46f72, rough: 0.4, coat: 0.6, cut: 0xc46f72 },          // Schleimhaut-Wand eines Hohlraums
   canalskin: { color: 0xd9a488, rough: 0.6, cut: 0xd9a488 },
   sinus: { color: 0xd28a84, rough: 0.5, coat: 0.3, cut: 0xd28a84 },
   septum: { color: 0xdc8f8c, rough: 0.4, coat: 0.5, cut: 0xdfe9ee, inner: true },
-  tonsil: { color: 0xd9727a, rough: 0.4, coat: 0.5, cut: 0xcc646c, inner: true },
-  vocal: { color: 0xf1dcd3, rough: 0.22, coat: 1, cut: 0xe9dccb, inner: true },      // perlmuttweiß mit rosa Hauch, feucht glänzend
+  tonsil: { color: 0xd9727a, rough: 0.3, coat: 0.9, cut: 0xcc646c, inner: true },
+  vocal: { color: 0xf7e9e0, rough: 0.22, coat: 1, cut: 0xe9dccb, inner: true },      // perlmuttweiß mit rosa Hauch, feucht glänzend
   nerve: { color: 0xe8cf6a, rough: 0.5, cut: 0xdcc25c, inner: true },
   fluid: { color: 0xd9a521, rough: 0.15, coat: 1, cut: 0xcf9a1c, inner: true, alpha: 0.62 },
   pus: { color: 0xc9c23a, rough: 0.3, coat: 0.6, cut: 0xbdb632, inner: true },

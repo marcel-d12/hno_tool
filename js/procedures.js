@@ -329,8 +329,8 @@ const tonsillectomy = {
     P.spots = P.t.map((p, i) => {
       const g = new THREE.Group(), s = i ? -1 : 1;
       for (const [y, z] of [[0.004, 0.002], [-0.002, 0.004], [0.0005, -0.002], [-0.005, 0.0005], [0.0065, -0.001]]) {
-        const m = new THREE.Mesh(new THREE.SphereGeometry(0.0009, 10, 8), mat(0xf4efcf, { rough: 0.6 }));
-        m.position.set(-s * 0.0052 * Math.sqrt(Math.max(0.05, 1 - (y / 0.0096) ** 2 - (z / 0.0068) ** 2)), y, z); m.scale.set(0.5, 1, 1); g.add(m);
+        const m = new THREE.Mesh(new THREE.SphereGeometry(0.00075, 12, 10), mat(0xf4efcf, { rough: 0.6 }));
+        m.position.set(-s * 0.0052 * Math.sqrt(Math.max(0.05, 1 - (y / 0.0096) ** 2 - (z / 0.0068) ** 2)), y, z); m.scale.set(0.8, 1.1, 1.1); g.add(m);
       }
       g.visible = false; p.mesh.add(g); return g;
     });
@@ -356,7 +356,7 @@ const tonsillectomy = {
   },
   view(ctx, step) {
     if (step === 0) return { section: SAG(0.004), target: V(0, 1.536, 0.03), dir: V(-1, 0.06, 0.22), distance: 0.3 };
-    return { section: null, target: V(0, 1.528, 0.03), dir: V(0, -0.17, 1), distance: step === 2 ? 0.17 : 0.19 };   // leicht von unten, an den oberen Schneidezähnen vorbei
+    return { section: null, target: V(0, 1.531, 0.03), dir: V(0, -0.17, 1), distance: step === 2 ? 0.145 : 0.125 };   // leicht von unten, an den oberen Schneidezähnen vorbei
   },
   labels(ctx, step) {
     const T = (s) => ANCHOR.tonsil(s);
@@ -541,7 +541,7 @@ const vocal = {
     P.polyp.position.set(0.0006, 0.0002, -0.0058); P.polyp.visible = false; P.f[0].mesh.add(P.polyp);
     // Laryngoskop-Rohr: der Blick des Operateurs durch das Metallrohr auf die Stimmlippen
     { const ax = V(0, 1, 0.42).normalize(), g = new THREE.CylinderGeometry(0.0128, 0.0136, 0.022, 48, 1, true); g.translate(0, 0.011, 0);
-      P.scopeTube = obj(ctx, new THREE.Mesh(g, mat(0xb9c2cb, { metal: true, rough: 0.3 })));
+      P.scopeTube = obj(ctx, new THREE.Mesh(g, mat(0xdde3e8, { rough: 0.28 })));
       P.scopeTube.quaternion.copy(quatY(ax)); P.scopeAxis = ax; }
     // rosa Schleimhauttrichter des Kehlkopfs rund um die Stimmlippen
     { const g = new THREE.LatheGeometry([[0.0088, -0.0004], [0.0098, 0.003], [0.0118, 0.008], [0.0142, 0.013]].map(([r, h]) => new THREE.Vector2(r, h)), 48); g.scale(1, 1, 1.22);

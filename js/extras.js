@@ -56,6 +56,20 @@ export function blob(c, rx, ry, rz, lumps = 0, basis = null, seg = 30) {
   return orient(g);
 }
 
+// Gaumenmandel: mandelförmig, mit flachen Grübchen (Krypten) auf der zum Rachen zeigenden Seite (s = Körperseite)
+export function tonsilGeometry(s) {
+  const g = new THREE.SphereGeometry(1, 56, 40), p = g.attributes.position;
+  const crypts = [[0.55, 0.1], [0.2, 0.55], [-0.15, -0.35], [-0.5, 0.3], [0.75, -0.45], [-0.75, -0.2], [0.1, -0.75], [0.45, 0.8]].map(([y, z]) => { const x = -s * Math.sqrt(Math.max(0.05, 1 - y * y * 0.8 - z * z * 0.8)); return V(x, y, z).normalize(); });
+  for (let i = 0; i < p.count; i++) {
+    const v = V(p.getX(i), p.getY(i), p.getZ(i));
+    let k = 1 + 0.05 * Math.sin(v.y * 6 + v.z * 4) * Math.cos(v.z * 5 - v.x * 3) + 0.06 * v.y * (1 - v.y * v.y);      // leicht höckerig, oben etwas voller
+    for (const c of crypts) { const d = v.distanceTo(c); k -= 0.13 * Math.exp(-((d / 0.17) ** 2)); }
+    v.multiplyScalar(k).multiply(V(0.0056, 0.0098, 0.0068));
+    p.setXYZ(i, v.x, v.y, v.z);
+  }
+  return orient(g);
+}
+
 // Runder Schlauch mit wechselndem Radius entlang einer Kurve (Knöchelchen, Schnecke, Nerven); Enden abgerundet
 export function taperTube(pts, radii, { seg = 14, steps = 0 } = {}) {
   const curve = new THREE.CatmullRomCurve3(pts, false, "centripetal");
@@ -321,11 +335,11 @@ export function addExtras(viewer) {
       taperTube([B.clone().addScaledVector(F.d, 0.0012), B.clone().addScaledVector(F.d, 0.0052).addScaledVector(F.up, 0.0014), nEnd], [0.0006, 0.0008, 0.0009]),
     ]), "nerve", { side: S, noClip: true });
     // ---- Rachen ----
-    add("X_TONSIL_" + S, "x palatine tonsil", "throat", blob(V(0, 0, 0), 0.0056, 0.0096, 0.0068, 0.07), "tonsil", { side: S, position: ANCHOR.tonsil(s) });
+    add("X_TONSIL_" + S, "x palatine tonsil", "throat", tonsilGeometry(s), "tonsil", { side: S, position: ANCHOR.tonsil(s) });
     const arch = (pts, r) => orient(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(([x, y, z]) => V(s * x, y, z))), 24, r, 10, false));
     add("X_ARCH_" + S, "x palatal arch", "throat", merge([
-      arch([[0.003, 1.5478, 0.0165], [0.0095, 1.5465, 0.0175], [0.0158, 1.539, 0.018], [0.0176, 1.526, 0.0185], [0.0168, 1.514, 0.0185]], 0.0015),
-      arch([[0.003, 1.5465, 0.009], [0.0085, 1.5445, 0.006], [0.0138, 1.536, 0.003], [0.0149, 1.523, 0.002], [0.014, 1.511, 0.002]], 0.0015),
+      arch([[0, 1.548, 0.0162], [0.0095, 1.5465, 0.0175], [0.0158, 1.539, 0.018], [0.0176, 1.526, 0.0185], [0.0168, 1.514, 0.0185]], 0.0024),
+      arch([[0, 1.5468, 0.0095], [0.0085, 1.5445, 0.006], [0.0138, 1.536, 0.003], [0.0149, 1.523, 0.002], [0.014, 1.511, 0.002]], 0.002),
     ]), "mucosa", { side: S });
     const tm = ANCHOR.tubeMouth(s);
     add("X_TORUS_" + S, "x tube opening", "throat", orient(at(new THREE.TorusGeometry(0.0026, 0.0011, 10, 24), tm.clone().add(V(-s * 0.0004, 0, 0)), new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), V(s, 0, 0)))), "mucosa", { side: S });
