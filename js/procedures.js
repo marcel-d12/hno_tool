@@ -3,7 +3,7 @@
 // (Flüssigkeit, Röhrchen, Instrumente, Luft- und Schallteilchen).
 import * as THREE from "three";
 import { NECK_FADE } from "./viewer.js";
-import { ANCHOR, EAR, airwayGeometry, earFrame, earGeo, tubeGeometry, septumGeometry, oralGeometry, lipGeometry, tympanumGeometry, sinusFill, ostiumGeometry, blob } from "./extras.js";
+import { ANCHOR, EAR, CONCHA, conchaGeometry, nasalGeometry, airwayGeometry, earFrame, earGeo, tubeGeometry, septumGeometry, oralGeometry, lipGeometry, tympanumGeometry, sinusFill, ostiumGeometry, blob } from "./extras.js";
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const ease = (t) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
@@ -412,14 +412,15 @@ const septoplasty = {
   setup(ctx) {
     const v = ctx.viewer, P = {};
     P.septum = v.parts.get("X_SEPTUM");
-    v.setGeometry(v.parts.get("X_AIRWAY"), airwayGeometry(0, 6));       // nur die Nasenhöhle, ohne Rachen und Luftröhre
+    v.setGeometry(v.parts.get("X_AIRWAY"), nasalGeometry());            // nur die Nasenhöhle, ohne Rachen und Luftröhre
+    [1, -1].forEach((sd, i) => helper(ctx, "H_INFC" + i, conchaGeometry(sd, CONCHA.inferior), "mucosa"));
     P.air = [1, -1].map((s) => { const f = flow(ctx, new Flow(v.scene, airPath(s), 8, 0x2f7de1, 0.001)); f.speed = 0.3; return f; });
     P.tool = obj(ctx, spatula(0.1, 0.0007));
     P.bend = -1; ctx.P = P;
   },
   dispose(ctx) { const P = ctx.P; ctx.viewer.setGeometry(ctx.viewer.parts.get("X_AIRWAY"), airwayGeometry()); ctx.viewer.setGeometry(P.septum, septumGeometry(0)); P.septum.mat.color.copy(P.septum.base); disposeCommon(ctx); },
   vis(ctx) {
-    return peel(ctx, ["X_AIRWAY", "X_SEPTUM", "X_MIDCONCHA_L", "X_MIDCONCHA_R", "X_MAXSINUS_L", "X_MAXSINUS_R", ...ids(ctx.viewer, /inferior nasal concha/)], { "@nose": "ghost" });
+    return peel(ctx, ["X_AIRWAY", "X_SEPTUM", "X_MIDCONCHA_L", "X_MIDCONCHA_R", "X_MAXSINUS_L", "X_MAXSINUS_R"], { "@nose": "ghost" });
   },
   view(ctx, step) {
     if (step === 0) return { section: null, target: V(0, 1.577, 0.052), dir: V(0.1, 0.16, 1), distance: 0.2 };
@@ -462,7 +463,8 @@ const fess = {
     P.swell = P.swC.map((c, i) => helper(ctx, "H_SW" + i, blob(c, 0.0027, 0.0021, 0.0036, 0.05), "tonsil"));
     P.wide = -1;
     P.ost = v.parts.get("X_OSTIUM_" + S); P.sinus = v.parts.get("X_MAXSINUS_" + S);
-    v.setGeometry(v.parts.get("X_AIRWAY"), airwayGeometry(0, 6));
+    v.setGeometry(v.parts.get("X_AIRWAY"), nasalGeometry());
+    [1, -1].forEach((sd, i) => helper(ctx, "H_INFC" + i, conchaGeometry(sd, CONCHA.inferior), "mucosa"));
     P.scope = obj(ctx, endoscope(0.14, 0.0013)); P.tool = obj(ctx, forceps(0.13, 0.0006, 0.006));
     P.light = obj(ctx, new THREE.Mesh(new THREE.SphereGeometry(0.0014, 14, 10), new THREE.MeshBasicMaterial({ color: 0xfff6c0, toneMapped: false })));
     const z = 0.0485;
@@ -480,7 +482,7 @@ const fess = {
   },
   vis(ctx) {
     const LR = (k) => ["L", "R"].map((S) => `X_${k}_${S}`);
-    return peel(ctx, ["X_AIRWAY", "X_SEPTUM", ...LR("MIDCONCHA"), ...LR("MAXSINUS"), ...LR("OSTIUM"), ...LR("ETHMOID"), ...LR("FRONTSINUS"), ...ids(ctx.viewer, /inferior nasal concha/)], { "@nose": "ghost" });
+    return peel(ctx, ["X_AIRWAY", "X_SEPTUM", ...LR("MIDCONCHA"), ...LR("MAXSINUS"), ...LR("OSTIUM"), ...LR("ETHMOID"), ...LR("FRONTSINUS")], { "@nose": "ghost" });
   },
   view(ctx, step) {
     const s = ctx.P.s;

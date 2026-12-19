@@ -183,6 +183,44 @@ const AIRWAY = [
 ].map(([z, y, h, w, taper]) => ({ c: V(0, y, z), h, w, taper }));
 // Teilstück des Luftwegs (Stationen a…b), damit ein Eingriff nur den Abschnitt zeigt, um den es geht
 export const airwayGeometry = (a = 0, b = AIRWAY.length - 1) => sweep(AIRWAY.slice(a, b + 1), X, { rings: a === 0 && b === AIRWAY.length - 1 ? 110 : Math.max(24, (b - a) * 9), seg: 30 });
+// Nasenhöhle für die Naseneingriffe: birnenförmig (unten weit, oben schmal), hoch genug für Scheidewand und Muscheln
+const NASAL = [
+  [0.0985, 1.5605, 0.0035, 0.0115, 0], [0.092, 1.5675, 0.0065, 0.0115, 0.2], [0.080, 1.575, 0.016, 0.0145, 0.45], [0.062, 1.577, 0.0195, 0.0165, 0.5],
+  [0.044, 1.576, 0.0185, 0.0165, 0.5], [0.028, 1.570, 0.0125, 0.0135, 0.3], [0.013, 1.563, 0.0105, 0.012, 0],
+].map(([z, y, h, w, taper]) => ({ c: V(0, y, z), h, w, taper }));
+export const nasalGeometry = () => sweep(NASAL, X, { rings: 60, seg: 36, pow: 2.1 });
+// Nasenmuschel: Wulst, der an der Seitenwand ansetzt, zur Mitte zieht und sich nach unten einrollt.
+// root = Ansatz [x, y] (x für die linke Seite), len = Länge des Querschnitts, r0/r1 = Dicke am Ansatz / am freien Rand
+export function conchaGeometry(s, { root, len, r0 = 0.0009, r1 = 0.0021, z0 = 0.03, z1 = 0.072, curl = 2.3, tilt = 0.25, drop = 0.004 }) {
+  const NT = 14, NZ = 28, pos = [], idx = [];
+  const ringPts = (k, dy) => {       // Umriss eines Querschnitts, k = Größe (zu den Enden hin kleiner)
+    const cl = []; let x = root[0], y = root[1] + dy;
+    for (let i = 0; i <= NT; i++) {
+      const t = i / NT, phi = tilt + curl * t ** 1.4, r = (r0 + (r1 - r0) * (t * t * (3 - 2 * t))) * (0.45 + 0.55 * k);
+      cl.push({ x, y, nx: Math.sin(phi), ny: -Math.cos(phi), r });
+      x -= Math.cos(phi) * (len * k / NT); y -= Math.sin(phi) * (len * k / NT);
+    }
+    const out = cl.map((c) => [c.x + c.nx * c.r, c.y + c.ny * c.r]);
+    const e = cl[NT], ph = tilt + curl;                                   // runder freier Rand
+    for (let j = 1; j < 6; j++) { const a = (j / 6) * Math.PI, dx = -Math.cos(ph), dyy = -Math.sin(ph); out.push([e.x + (e.nx * Math.cos(a) + dx * Math.sin(a)) * e.r, e.y + (e.ny * Math.cos(a) + dyy * Math.sin(a)) * e.r]); }
+    for (let i = NT; i >= 0; i--) out.push([cl[i].x - cl[i].nx * cl[i].r, cl[i].y - cl[i].ny * cl[i].r]);
+    return out;
+  };
+  let M = 0;
+  for (let j = 0; j <= NZ; j++) {
+    const u = j / NZ, k = Math.sin(Math.PI * (0.08 + 0.84 * u)) ** 0.6, ring = ringPts(k, -drop * (u - 0.35) ** 2 * 4);
+    M = ring.length; for (const [x, y] of ring) pos.push(s * x, y, z0 + (z1 - z0) * u);
+  }
+  for (let j = 0; j < NZ; j++) for (let i = 0; i < M; i++) { const a = j * M + i, b = j * M + (i + 1) % M, c = a + M, d = b + M; idx.push(a, b, c, b, d, c); }
+  for (const j of [0, NZ]) {        // Enden schließen
+    const c = pos.length / 3; let cx = 0, cy = 0; for (let i = 0; i < M; i++) { cx += pos[(j * M + i) * 3]; cy += pos[(j * M + i) * 3 + 1]; }
+    pos.push(cx / M, cy / M, pos[j * M * 3 + 2] + (j ? 0.0012 : -0.0012));
+    for (let i = 0; i < M; i++) idx.push(j * M + i, j * M + (i + 1) % M, c);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+  return orient(g);
+}
+export const CONCHA = { inferior: { root: [0.0128, 1.5748], len: 0.0098, r0: 0.001, r1: 0.0024, z0: 0.03, z1: 0.074 }, middle: { root: [0.0099, 1.5888], len: 0.0072, r0: 0.0008, r1: 0.0017, z0: 0.032, z1: 0.068, curl: 2.0 } };
 // Mundhöhle: open = 0 Ruhelage (schmaler Spalt über der Zunge) … 1 Zunge heruntergedrückt
 export function oralGeometry(open = 0) {
   // Boden folgt dem geöffneten Unterkiefer (vorn weit, hinten wenig) und der heruntergedrückten Zunge
@@ -344,7 +382,7 @@ export function addExtras(viewer) {
     const tm = ANCHOR.tubeMouth(s);
     add("X_TORUS_" + S, "x tube opening", "throat", orient(at(new THREE.TorusGeometry(0.0026, 0.0011, 10, 24), tm.clone().add(V(-s * 0.0004, 0, 0)), new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), V(s, 0, 0)))), "mucosa", { side: S });
     // ---- Nase und Nebenhöhlen ----
-    add("X_MIDCONCHA_" + S, "x middle concha", "nose", merge([blob(V(s * 0.0072, 1.5838, 0.052), 0.0021, 0.0058, 0.02), blob(V(s * 0.0098, 1.5892, 0.052), 0.0034, 0.0016, 0.019)]), "mucosa", { side: S });
+    add("X_MIDCONCHA_" + S, "x middle concha", "nose", conchaGeometry(s, CONCHA.middle), "mucosa", { side: S });
     add("X_MAXSINUS_" + S, "x maxillary sinus", "nose", blob(ANCHOR.maxSinus(s), 0.0105, 0.0118, 0.0138, 0.04), "sinus", { side: S, lumen: true });
     add("X_OSTIUM_" + S, "x sinus opening", "nose", ostiumGeometry(s), "sinus", { side: S, lumen: true });
     add("X_FRONTSINUS_" + S, "x frontal sinus", "nose", blob(ANCHOR.frontalSinus(s), 0.0068, 0.0098, 0.0042, 0.05), "sinus", { side: S, lumen: true });
