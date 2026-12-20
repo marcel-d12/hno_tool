@@ -343,50 +343,10 @@ export async function loadFace(url) {
       .replace("#include <clipping_planes_fragment>", "#include <clipping_planes_fragment>\n{ float k = smoothstep(uFade.x, uFade.y, vWy); vec2 q = floor(gl_FragCoord.xy); float dth = fract(52.9829189 * fract(0.06711056 * q.x + 0.00583715 * q.y)); if (uCutC.w > 0.0) { vec3 r = vWp - uCutC.xyz; if (dot(r, uCutN) > 0.0) discard; k = 1.0 - smoothstep(uCutC.w * 0.72, uCutC.w, length(r)); } if (k < dth) discard; }");
   };
   const mesh = new THREE.Mesh(g, m), F = FACE_FIT;
-  // Der Scan hat die Augen geschlossen. Offene Augen liegen als dünne, der Lidwölbung folgende Flächen direkt auf den Lidern.
-  try {
-    const uv = g.attributes.uv, pos = g.attributes.position, ray = new THREE.Raycaster(), eyes = new THREE.Group(); mesh.updateMatrixWorld();
-    const cvs = document.createElement("canvas"); cvs.width = 512; cvs.height = 256;
-    for (const [eu, ev, k] of FACE_EYES) {
-      let best = 0, bd = 1e9; for (let i = 0; i < uv.count; i++) { const dd = (uv.getX(i) - eu) ** 2 + (uv.getY(i) - ev) ** 2; if (dd < bd) { bd = dd; best = i; } }
-      const cx = pos.getX(best), cy = pos.getY(best) + 0.03, W = 0.37, H = 0.155, nx = 20, ny = 10, P = [], U = [], I = [];
-      for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) {
-        const x = cx + (i / nx - 0.5) * 2 * W, y = cy + (j / ny - 0.5) * 2 * H; ray.set(new THREE.Vector3(x, y, 10), new THREE.Vector3(0, 0, -1));
-        const h = ray.intersectObject(mesh, false)[0]; P.push(x, y, (h ? h.point.z : pos.getZ(best)) + 0.012); U.push(k > 0 ? i / nx : 1 - i / nx, j / ny);
-      }
-      for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const q = j * (nx + 1) + i; I.push(q, q + 1, q + nx + 1, q + 1, q + nx + 2, q + nx + 1); }
-      const eg = new THREE.BufferGeometry(); eg.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); eg.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2)); eg.setIndex(I); eg.computeVertexNormals();
-      eyes.add(new THREE.Mesh(eg, null));
-    }
-    // Zeichnung eines offenen Auges (für das rechte Bildauge, das andere wird gespiegelt): Lidspalte, Augenweiß, Iris, Pupille, Lidschatten, Wimpernrand
-    const c = cvs.getContext("2d"), ex = 256, ey = 128, w = 236, h = 92;
-    const upper = () => { c.moveTo(ex - w, ey + 14); c.bezierCurveTo(ex - w * 0.5, ey - h * 1.25, ex + w * 0.45, ey - h * 1.15, ex + w, ey + 4); };
-    const shape = () => { c.beginPath(); upper(); c.bezierCurveTo(ex + w * 0.4, ey + h * 0.95, ex - w * 0.45, ey + h * 0.9, ex - w, ey + 14); c.closePath(); };
-    c.save(); shape(); c.clip();
-    let gr = c.createRadialGradient(ex, ey, 20, ex, ey, w); gr.addColorStop(0, "#f3efea"); gr.addColorStop(0.7, "#e6dcd5"); gr.addColorStop(1, "#cf9d95");
-    c.fillStyle = gr; c.fillRect(0, 0, 512, 256);
-    const ix = ex + 6, iy = ey - 12, ir = 84;
-    gr = c.createRadialGradient(ix, iy, 8, ix, iy, ir); gr.addColorStop(0, "#5a4632"); gr.addColorStop(0.35, "#5e7482"); gr.addColorStop(0.85, "#465e6c"); gr.addColorStop(1, "#1d2a33");
-    c.fillStyle = gr; c.beginPath(); c.arc(ix, iy, ir, 0, 7); c.fill();
-    for (let i = 0; i < 70; i++) { const t = i / 70 * 6.283; c.strokeStyle = i % 2 ? "rgba(255,255,255,0.07)" : "rgba(0,0,0,0.08)"; c.lineWidth = 2; c.beginPath(); c.moveTo(ix + Math.cos(t) * 30, iy + Math.sin(t) * 30); c.lineTo(ix + Math.cos(t) * 78, iy + Math.sin(t) * 78); c.stroke(); }
-    c.fillStyle = "#08080a"; c.beginPath(); c.arc(ix, iy, 31, 0, 7); c.fill();
-    c.fillStyle = "rgba(255,255,255,0.9)"; c.beginPath(); c.ellipse(ix - 26, iy - 24, 11, 8, -0.5, 0, 7); c.fill();
-    gr = c.createLinearGradient(0, ey - h, 0, ey - 10); gr.addColorStop(0, "rgba(50,26,22,0.75)"); gr.addColorStop(1, "rgba(50,26,22,0)"); c.fillStyle = gr; c.fillRect(0, 0, 512, ey);
-    c.fillStyle = "rgba(214,120,110,0.55)"; c.beginPath(); c.ellipse(ex + w - 26, ey + 8, 26, 16, 0, 0, 7); c.fill();       // Tränenwärzchen im inneren Augenwinkel
-    c.restore();
-    c.strokeStyle = "rgba(44,26,20,0.95)"; c.lineWidth = 9; c.lineCap = "round"; c.beginPath(); upper(); c.stroke();
-    c.strokeStyle = "rgba(160,104,94,0.8)"; c.lineWidth = 4; shape(); c.stroke();
-    const et = new THREE.CanvasTexture(cvs); et.colorSpace = THREE.SRGBColorSpace; et.anisotropy = 8;
-    const em = new THREE.MeshPhysicalMaterial({ map: et, transparent: true, roughness: 0.22, clearcoat: 0.9, clearcoatRoughness: 0.1, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
-    for (const e of eyes.children) { e.material = em; e.renderOrder = 2; }
-    mesh.add(eyes); mesh.userData.eyes = eyes;
-  } catch (err) { console.warn("eyes", err); }
   mesh.scale.setScalar(F.s); mesh.position.set(F.x, F.y, F.z); mesh.rotation.x = F.rx; mesh.visible = false;
   return mesh;
 }
 export const FACE_FADE = new THREE.Vector2(1.47, 1.5);
-// Augenmitten im Farbbild (uv) und Seite
-export const FACE_EYES = [[0.427, 0.712, 1], [0.569, 0.712, -1]];
 // Ausschnitt für Eingriffe am Ohr: nur die Haut im Umkreis uCutC.w um uCutC.xyz bleibt, und nur hinter der Ebene mit Normale uCutN (w = 0: ganzer Kopf)
 export const FACE_CUT = { uCutC: { value: new THREE.Vector4(0, 0, 0, 0) }, uCutN: { value: new THREE.Vector3(0, 0, 1) } };
 

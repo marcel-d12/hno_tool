@@ -161,13 +161,13 @@ function renderCard() {
   if (c.kind === "proc") {
     const txt = PROC_TEXT[c.proc.id];
     const sideTxt = c.proc.sided ? ` (${t(c.side === "L" ? "left" : "right", L)})` : "";
-    $("card-kicker").textContent = `${t("step", L)} ${c.step + 1} ${t("of", L)} 4`;
+    $("card-kicker").textContent = `${t("step", L)} ${c.step + 1} ${t("of", L)} ${txt.steps.length}`;
     $("card-title").textContent = txt[state.level === "medical" ? "medTitle" : "title"][L] + sideTxt;
     $("card-sub").textContent = state.level === "medical" ? txt.title[L] : txt.medTitle[L];
     $("card-text").textContent = txt.steps[c.step][state.level === "medical" ? "m" : "p"][L];
-    $("dots").replaceChildren(...[0, 1, 2, 3].map((i) => { const d = document.createElement("i"); d.className = i === c.step ? "on" : i < c.step ? "done" : ""; return d; }));
+    $("dots").replaceChildren(...txt.steps.map((_, i) => { const d = document.createElement("i"); d.className = i === c.step ? "on" : i < c.step ? "done" : ""; return d; }));
     $("prev").disabled = c.step === 0;
-    $("next").textContent = c.step === 3 ? t("close", L) : t("next", L);
+    $("next").textContent = c.step === txt.steps.length - 1 ? t("close", L) : t("next", L);
   } else if (c.kind === "part" || c.kind === "parts") {
     const first = viewer.parts.get(c.ids[0]);
     const n = displayName(first, L, state.level);
@@ -268,7 +268,7 @@ function speakStep() {
     const wait = () => {
       if (state.card !== c || !player.active || tts.muted) return;     // ohne Ton bestimmt die Ärztin das Tempo
       if (player.t < 1) return setTimeout(wait, 300);
-      if (c.step < 3) setTimeout(() => { if (state.card === c) player.go(c.step + 1); }, 900);
+      if (c.step < player.last) setTimeout(() => { if (state.card === c) player.go(c.step + 1); }, 900);
     };
     wait();
   }, clip);
@@ -322,7 +322,7 @@ $("reset").onclick = () => { state.view = "anatomy"; state.cut = "off"; viewer.e
 $("cutpos").oninput = () => { state.cutPos = $("cutpos").value / 1000; applyView(); };
 $("close").onclick = () => clearAll({ keepCamera: !player.active });
 $("prev").onclick = () => player.go(player.step - 1);
-$("next").onclick = () => { if (player.step === 3) clearAll(); else player.go(player.step + 1); };
+$("next").onclick = () => { if (player.step === player.last) clearAll(); else player.go(player.step + 1); };
 $("replay").onclick = () => { player.go(player.step); };
 $("reset2").onclick = () => { closeMenu(); $("reset").onclick(); };
 // Im Schritt vor und zurück: Regler hält die Animation an, der Knopf daneben spielt weiter

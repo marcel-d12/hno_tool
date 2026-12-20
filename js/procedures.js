@@ -134,12 +134,14 @@ class Flow {
 class Waves {
   constructor(scene, curve, n, radius) {
     this.curve = curve; this.scene = scene; this.items = [];
-    const g = new THREE.TorusGeometry(radius, radius * 0.09, 8, 40);
+    // Wellenfront: feiner heller Ring mit zart gefüllter Fläche; außerhalb des Ohrs weit, im Gehörgang eng (flare)
+    const g = new THREE.TorusGeometry(radius, radius * 0.05, 8, 56), gd = new THREE.RingGeometry(radius * 0.35, radius, 56, 1);
     for (let i = 0; i < n; i++) {
-      const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x2f7de1, transparent: true, opacity: 0.9, toneMapped: false }));
-      m.userData.u = i / n; m.renderOrder = 900; scene.add(m); this.items.push(m);
+      const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x2f7de1, transparent: true, opacity: 0.9, toneMapped: false, depthWrite: false }));
+      const d = new THREE.Mesh(gd, new THREE.MeshBasicMaterial({ color: 0x2f7de1, transparent: true, opacity: 0.1, toneMapped: false, depthWrite: false, side: THREE.DoubleSide })); m.add(d); m.userData.disc = d;
+      m.userData.u = i / n; m.renderOrder = 900; d.renderOrder = 899; scene.add(m); this.items.push(m);
     }
-    this.speed = 0.3; this.reach = 1; this.strength = 1;
+    this.speed = 0.3; this.reach = 1; this.strength = 1; this.flare = null;
   }
   update(dt) {
     for (const m of this.items) {
@@ -149,10 +151,12 @@ class Waves {
       if (!m.visible) continue;
       m.position.copy(this.curve.getPoint(u));
       m.quaternion.setFromUnitVectors(V(0, 0, 1), this.curve.getTangent(u));
-      m.material.opacity = this.strength * 0.9 * Math.min(1, u * 8, (this.reach - u) * 6 + 0.05);
+      const o = this.strength * Math.min(1, u * 5, (this.reach - u) * 6 + 0.05);
+      m.material.opacity = 0.8 * o; m.userData.disc.material.opacity = 0.13 * o;
+      m.scale.setScalar(this.flare ? this.flare(u) : 1);
     }
   }
-  color(hex) { for (const m of this.items) m.material.color.setHex(hex); }
+  color(hex) { for (const m of this.items) { m.material.color.setHex(hex); m.userData.disc.material.color.setHex(hex); } }
   dispose() { for (const m of this.items) this.scene.remove(m); }
 }
 
@@ -187,7 +191,7 @@ const COR = (z) => ({ n: V(0, 0, -1), p: V(0, 1.57, z) });                      
 // ---------------------------------------------------------------------------
 // 1. Paukenröhrchen
 const grommet = {
-  id: "grommet", sided: true, secs: [8, 10, 26, 15],
+  id: "grommet", sided: true, steps: 5, secs: [8, 10, 26, 10, 12],
   setup(ctx) {
     const s = sideOf(ctx.side), E = earGeo(s), F = E.F, v = ctx.viewer, S = ctx.side, a = -s;
     const P = { s, F, E, a };
@@ -231,8 +235,11 @@ const grommet = {
       P.inset = { camera: cam, target: O.clone(), caption: "scopeView",
         before: () => { keep = [R.rig.position.clone(), R.rig.quaternion.clone()]; R.rig.position.copy(O).add(V(0, 0, P.vib || 0)); R.rig.quaternion.identity(); R.scene.visible = true; },
         after: () => { R.rig.position.copy(keep[0]); R.rig.quaternion.copy(keep[1]); R.scene.visible = false; } }; }
-    const cl = [F.P(-0.022, 1.5790, 0.0004), F.P(-0.007, 1.5792, 0.0004), F.P(0, 1.5798, 0.0004), F.P(0.009, 1.5822, 0.0004), F.P(0.018, 1.5818, 0.0004), E.M(-0.0014, 0, 0.0004)];
-    P.sound = flow(ctx, new Waves(v.scene, new THREE.CatmullRomCurve3(cl), 5, 0.0029));
+    const cl = [F.P(-0.06, 1.5790, 0.0004), F.P(-0.04, 1.5790, 0.0004), F.P(-0.022, 1.5790, 0.0004), F.P(-0.007, 1.5792, 0.0004), F.P(0, 1.5798, 0.0004), F.P(0.009, 1.5822, 0.0004), F.P(0.018, 1.5818, 0.0004), E.M(-0.0014, 0, 0.0004)];
+    P.sound = flow(ctx, new Waves(v.scene, new THREE.CatmullRomCurve3(cl), 11, 0.0029)); P.sound.speed = 0.16;
+    P.sound.flare = (u) => 1 + 4.5 * Math.pow(Math.max(0, 1 - u / 0.62), 1.6);        // draußen breite Wellenfronten, die in den Gehörgang einlaufen
+    // die Schwingung läuft über Hammer, Amboss und Steigbügel weiter zur Hörschnecke
+    P.chain = flow(ctx, new Flow(v.scene, new THREE.CatmullRomCurve3([E.umbo, E.malleusHead, E.incusBody, E.stapesHead, E.footplate, E.cochC]), 5, 0x2f7de1, 0.00034)); P.chain.speed = 0.55;
     P.air = flow(ctx, new Flow(v.scene, new THREE.CatmullRomCurve3([F.P(0.006, 1.5815, 0.0012), F.P(0.018, 1.5808, 0.0014), P.toWorld(R.Qp.clone().addScaledVector(R.nQ, 0.002)), P.toWorld(R.Qp.clone().addScaledVector(R.nQ, -0.002)), E.M(0.0042, 0.001, 0.0012), E.M(0.0046, 0.0044, 0.001)]), 7, 0x12b5a6, 0.00042));
     P.air.speed = 0.22;
     P.drain = flow(ctx, new Flow(v.scene, new THREE.CatmullRomCurve3([E.M(0.006, -0.0036, 0.0006), F.P(0.045, 1.5732, 0.0006), F.P(0.056, 1.569, 0.0006), F.P(0.066, 1.5645, 0.0006)]), 6, 0x12b5a6, 0.00042));
@@ -265,8 +272,8 @@ const grommet = {
     const dir = F.nrm.clone().add(V(s * 0.05, 0.1, 0));
     if (step === 0) return { target: F.P(0.014, 1.5800), dir, distance: 0.16 };
     // der Eingriff selbst: das große Bild ist der Blick durch das Ohrmikroskop
-    if (step === 2) return { target: ctx.P.O.clone().add(V(0, 0.0002, 0)), dir: V(-ctx.P.a * 0.05, 0.2, 1), distance: 0.025 };
-    return { target: F.P(0.031, 1.5795), dir, distance: step === 3 ? 0.07 : 0.082 };
+    if (step === 2) return { target: ctx.P.O.clone().add(V(0, 0.0002, 0)), dir: V(-ctx.P.a * 0.05, 0.2, 1), distance: 0.025, cut: true };
+    return { target: F.P(0.031, 1.5795), dir, distance: step >= 3 ? 0.07 : 0.082 };
   },
   labels(ctx, step) {
     const { F, E, spot } = ctx.P, M = E.M, s = ctx.P.s, x = (px) => s * px;   // Bild ist für die rechte Seite gespiegelt
@@ -287,8 +294,7 @@ const grommet = {
       { at: L(-0.0016, -0.0026, -0.0007), key: "fluid", dx: a * -160, dy: 110, when: [0, 0.46] },
     ]; }
     return [
-      { at: spot, key: "grommet", dx: x(120), dy: 140, hot: true, when: [0, 0.68] }, { at: M(0.0045, 0.002), key: "airIn", dx: x(-150), dy: 150, hot: true, when: [0, 0.68] },
-      { at: spot, key: "tubeOut", dx: x(120), dy: 140, hot: true, when: [0.68, 2] },
+      ...(step === 3 ? [{ at: spot, key: "grommet", dx: x(120), dy: 140, hot: true }, { at: M(0.0045, 0.002), key: "airIn", dx: x(-150), dy: 150, hot: true }] : [{ at: spot, key: "tubeOut", dx: x(120), dy: 140, hot: true }]),
       { at: M(0.0003, 0.0034), key: "eardrum", dx: x(110), dy: -120 }, { at: F.P(0.05, 1.5712), key: "tube", dx: x(-60), dy: 90 },
     ];
   },
@@ -298,8 +304,8 @@ const grommet = {
     for (const o of Object.values(T)) o.visible = false;
     if (step === 1) { pinch = seg(t, 0.02, 0.35); fluid = seg(t, 0.25, 0.9) * 0.86; }
     if (step === 2) { pinch = 1; fluid = 0.86 * (1 - seg(t, 0.33, 0.49)); cut = seg(t, 0.105, 0.2); drop = seg(t, 0.14, 0.24) * (1 - seg(t, 0.31, 0.37)); }
-    const leave = step === 3 ? ease(seg(t, 0.68, 0.86)) : 0, heal = step === 3 ? seg(t, 0.84, 0.97) : 0;
-    if (step === 3) { cut = 1 - heal; pinch = 1 - 0.75 * seg(t, 0.15, 0.6); }
+    const leave = step === 4 ? ease(seg(t, 0.2, 0.55)) : 0, heal = step === 4 ? seg(t, 0.5, 0.9) : 0;
+    if (step >= 3) { cut = 1 - heal; pinch = step === 3 ? 1 - 0.75 * seg(t, 0.15, 0.7) : 0.25; }
     const damp = clamp01(fluid / 0.5), busy = step === 2 && t < 0.97;
     // Trommelfell: gesund mit Lichtreflex; beim Erguss matt, bernsteinfarben und nach innen gezogen
     const zs = 1 + 0.2 * damp; R.surf.scale.z = zs;
@@ -338,7 +344,7 @@ const grommet = {
         }
       }
     }
-    if (step === 3) {                          // Röhrchen sitzt; nach Monaten schiebt das Trommelfell es heraus, es liegt dann im Gehörgang
+    if (step >= 3) {                          // Röhrchen sitzt; nach Monaten schiebt das Trommelfell es heraus, es liegt dann im Gehörgang
       tubeOn = true;
       const out = seg(leave, 0, 0.45), fall = seg(leave, 0.4, 1);
       const p0 = Qz.clone().addScaledVector(nQ, 0.0011 * out), p1 = V(Qz.x * 0.5, -0.003, 0.0022);
@@ -365,13 +371,14 @@ const grommet = {
     lerpColor(P.parts.TUBE.mat, 0xc46f72, 0xb8434b, pinch * 0.8);
     // Schall: mit Flüssigkeit schwingt das Trommelfell kaum, die Wellen enden gedämpft
     P.sound.strength = busy ? 0 : 1 - 0.55 * damp; P.sound.color(damp > 0.5 ? 0xd9482b : 0x2f7de1); P.sound.update(dt);
+    P.chain.visible = !micro && damp < 0.4; P.chain.update(dt);
     const amp = busy ? 0 : (1 - 0.88 * damp) * 0.00022 * Math.sin(P.time * 22);
     for (const [k, f] of [["MALLEUS", 1], ["INCUS", 0.9], ["STAPES", 0.8]]) P.parts[k].mesh.position.copy(E.F.d).multiplyScalar(amp * f + (k === "STAPES" ? 0 : 0.00028 * damp));
     P.vib = -amp * 0.8;
     if (micro) { R.rig.position.copy(P.O); R.rig.quaternion.identity(); } else { R.rig.position.copy(P.home.p).addScaledVector(E.n, amp * 0.8); R.rig.quaternion.copy(P.home.q); }
     P.parts.COCHLEA.mat.emissive.setRGB(0.05, 0.16, 0.5).multiplyScalar(busy ? 0 : (1 - damp) * (0.5 + 0.5 * Math.sin(P.time * 5)));
-    P.air.visible = step === 3 && leave < 0.05; P.air.update(dt);
-    P.drain.visible = step === 0 || (step === 3 && pinch < 0.5); P.drain.update(dt);
+    P.air.visible = step >= 3 && leave < 0.05; P.air.update(dt);
+    P.drain.visible = step === 0 || (step >= 3 && pinch < 0.5); P.drain.update(dt);
   },
 };
 
@@ -738,6 +745,7 @@ export class Player {
     viewer.tickers.add((dt) => this._tick(dt));
   }
   get active() { return !!this.proc; }
+  get last() { return ((this.proc && this.proc.steps) || 4) - 1; }
   start(id, side = "R") {
     this.stop(true);
     const proc = PROCEDURES.find((p) => p.id === id);
@@ -750,7 +758,7 @@ export class Player {
   go(step) {
     if (!this.proc) return;
     const v = this.viewer;
-    this.step = Math.max(0, Math.min(3, step)); this.t = 0; this.paused = false;
+    this.step = Math.max(0, Math.min(this.last, step)); this.t = 0; this.paused = false;
     v.setFocus(null);
     const view = this.proc.view(this.ctx, this.step);
     view.section = null;                 // Eingriffe laufen ohne Schnitt, Schichten werden abgetragen
@@ -759,7 +767,10 @@ export class Player {
     this.sec = view.section || null;
     this._section();
     v.setOverrides(this.proc.vis ? this.proc.vis(this.ctx, this.step) : null);
-    v.flyTo({ target: view.target, dir: view.dir, distance: view.distance * v.narrowFactor(), duration: 1.7 });
+    // Wechsel in eine eigene Szene (z. B. Blick durchs Mikroskop) oder zurück: harter Schnitt mit kurzer Überblendung statt Kameraflug
+    const cut = !!view.cut !== !!this.wasCut; this.wasCut = !!view.cut;
+    if (cut) { const el = v.canvas; el.style.transition = "none"; el.style.opacity = "0"; requestAnimationFrame(() => requestAnimationFrame(() => { el.style.transition = "opacity 0.6s ease"; el.style.opacity = "1"; })); }
+    v.flyTo({ target: view.target, dir: view.dir, distance: view.distance * v.narrowFactor(), duration: cut ? 0.02 : 1.7 });
     this.proc.update(this.ctx, this.step, 0, 0);
     this.labelSpec = this.proc.labels ? this.proc.labels(this.ctx, this.step) : [];
     this.labelSig = ""; this.secs = (this.proc.secs && this.proc.secs[this.step]) || this.animSeconds;
@@ -777,7 +788,7 @@ export class Player {
   stop(silent = false) {
     if (!this.proc) return;
     this.proc.dispose(this.ctx);
-    this.proc = null; this.ctx = null; this.sec = null; this.sweep = null; this.labelSpec = null;
+    this.proc = null; this.ctx = null; this.wasCut = false; this.sec = null; this.sweep = null; this.labelSpec = null;
     this.viewer.setSection(null);
     this.viewer.peel = false; NECK_FADE.set(1.453, 1.482);
     this.viewer.setOverrides(null);
