@@ -275,7 +275,9 @@ export class Viewer {
   _renderInset() {
     const el = this.insetEl, cfg = this.inset, on = !!cfg;
     const big = on && !!cfg.big;
-    if (el && (el.hidden === on || el.classList.contains("big") !== big)) { el.hidden = !on; el.classList.toggle("big", big); this.onInset && this.onInset(on); }
+    if (el && (el.hidden === on || el.classList.contains("big") !== big || el._cfg !== cfg)) { el._cfg = cfg; el.hidden = !on; el.classList.toggle("big", big);
+      if (on) { el.classList.remove("fadein"); void el.offsetWidth; el.classList.add("fadein"); }      // zweites Bild weich einblenden
+      this.onInset && this.onInset(on); }
     if (!on || !el) return;
     const hole = el.querySelector(".hole") || el, r = hole.getBoundingClientRect(), c = this.canvas.getBoundingClientRect();
     if (r.width < 8) return;

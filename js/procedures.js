@@ -236,7 +236,7 @@ const grommet = {
       P.prof = profileSection(R.Qp.x); R.rig.add(P.prof.group);
       const pc = new THREE.PerspectiveCamera(30, 1, 0.001, 0.3), pt = O.clone().add(V(R.Qp.x, -0.0008, 0.0028));
       pc.position.copy(pt).add(V(a * 0.05, 0.003, 0.006)); pc.up.set(0, 1, 0); pc.lookAt(pt);
-      P.profile = { camera: pc, target: pt, caption: "profileView", big: true, background: 0x1a1214,
+      P.profile = { camera: pc, target: pt, caption: "profileView", big: true, background: 0x1b1316,
         before: () => { R.surf.visible = false; R.scene.visible = false; P.prof.group.visible = true; },
         after: () => { R.surf.visible = true; R.scene.visible = true; P.prof.group.visible = false; } };
       P.inset = { camera: cam, target: O.clone(), caption: "scopeView",
@@ -373,7 +373,9 @@ const grommet = {
     const micro = step === 2;
     if (micro && P.shown !== step) document.dispatchEvent(new Event("hno:scope"));
     P.shown = step;
-    v.inset = micro ? P.profile : (v.fly ? v.inset : P.inset);
+    P.microT = micro ? (P.microT || 0) + dt : 0;
+    // die Seitenansicht kommt erst, wenn sich das Okular geöffnet hat
+    v.inset = micro ? (P.microT > 3.3 || t > 0.08 ? P.profile : null) : (v.fly ? v.inset : P.inset);
     P.prof.update(fluid / 0.86, seated > 0.01 ? 0.00079 * seated : 0, R.Qp.y);
     R.scene.visible = micro; P.speculum.visible = false; P.plate.visible = !micro;
     if (v.face && !P.faced) { P.faced = true; v.setOverrides(grommet.vis(ctx, step)); }      // der Scan kann erst nach dem Start geladen sein

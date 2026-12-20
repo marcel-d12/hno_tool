@@ -331,18 +331,40 @@ export function profileSection(x0) {
   const shape = (pts) => { const s = new THREE.Shape(); pts.forEach(([u, v], i) => (i ? s.lineTo(u, v) : s.moveTo(u, v))); return new THREE.ShapeGeometry(s); };
   const add = (geo, m, ro = 0) => { const k = new THREE.Mesh(geo, m); k.renderOrder = ro; g.add(k); return k; };
   const N = 60, T = 0.00016;
-  // Gehörgangswände außen (Haut über Knochen), Knochenring am Rand, mediale Wand mit Promontorium
-  const wall = (s) => { const y0 = s * Ry, pts = [[y0, 0], [y0 + s * 0.0009, 0.004], [y0 + s * 0.0024, 0.012], [y0 + s * 0.0058, 0.012], [y0 + s * 0.0038, 0.0035], [y0 + s * 0.003, -0.0012], [y0 + s * 0.0006, -0.0006]];
-    add(shape(pts), mat(0xe7dcc4)); add(shape([[y0, 0], [y0 + s * 0.0009, 0.004], [y0 + s * 0.0024, 0.012], [y0 + s * 0.0031, 0.012], [y0 + s * 0.0015, 0.004], [y0 + s * 0.0006, 0.0003]]), mat(0xd99a88), 1); };
-  wall(1); wall(-1);
+  // Untergrund wie ein Lehrbuch-Schnitt: Schläfenbein mit Luftzellen, Gehörgang mit Haut ausgekleidet, Paukenhöhle mit Schleimhaut,
+  // Promontorium als Vorwölbung der Innenwand. Gezeichnet auf eine Fläche (u = y, v = z), Trommelfell und Erguss liegen davor.
   const zM = (y) => -0.0034 + 0.0009 * Math.exp(-Math.pow((y + 0.0004) / 0.0022, 2));
-  { const pts = []; for (let i = 0; i <= N; i++) { const y = -Ry - 0.0006 + (2 * Ry + 0.0012) * i / N; pts.push([y, zM(y)]); } for (let i = N; i >= 0; i--) { const y = -Ry - 0.0006 + (2 * Ry + 0.0012) * i / N; pts.push([y, zM(y) - 0.0022]); }
-    add(shape(pts), mat(0xe7dcc4)); const muc = []; for (let i = 0; i <= N; i++) { const y = -Ry - 0.0006 + (2 * Ry + 0.0012) * i / N; muc.push([y, zM(y) + 0.00012]); } for (let i = N; i >= 0; i--) muc.push([muc[i][0], muc[i][1] - 0.00024]);
-    add(shape(muc), mat(0xd98f86), 1);
-    add(shape([[Ry + 0.0006, 0.0003], [Ry + 0.0006, zM(Ry)], [Ry + 0.0018, zM(Ry) - 0.0005], [Ry + 0.0021, 0.0004]]), mat(0xe7dcc4));
-    add(shape([[-Ry - 0.0006, 0.0003], [-Ry - 0.0006, zM(-Ry)], [-Ry - 0.0018, zM(-Ry) - 0.0005], [-Ry - 0.0021, 0.0004]]), mat(0xe7dcc4)); }
+  { const U0 = -0.017, U1 = 0.017, V0 = -0.012, V1 = 0.018, PX = 1400, K = PX / (U1 - U0), PY = Math.round((V1 - V0) * K);
+    const c = document.createElement("canvas"); c.width = PX; c.height = PY; const q = c.getContext("2d"), X = (u) => (u - U0) * K, Y = (v) => (V1 - v) * K, mm = K / 1000;
+    let seed = 5; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const poly = (pts) => { q.beginPath(); pts.forEach(([u, v], i) => (i ? q.lineTo(X(u), Y(v)) : q.moveTo(X(u), Y(v)))); q.closePath(); };
+    // Knochen
+    let gr = q.createLinearGradient(0, 0, PX, 0); gr.addColorStop(0, "#e2d4b8"); gr.addColorStop(0.5, "#ece2cc"); gr.addColorStop(1, "#e2d4b8"); q.fillStyle = gr; q.fillRect(0, 0, PX, PY);
+    for (let i = 0; i < 2200; i++) { q.fillStyle = `rgba(150,118,80,${0.08 + 0.12 * rnd()})`; q.beginPath(); q.arc(rnd() * PX, rnd() * PY, (0.03 + 0.06 * rnd()) * mm, 0, 7); q.fill(); }
+    for (let i = 0; i < 70; i++) { const u = U0 + rnd() * (U1 - U0), v = V0 + rnd() * (V1 - V0), r = (0.15 + 0.4 * rnd()) * mm; if (Math.abs(u) < Ry + 0.0035 && v > -0.0045) continue;
+      q.fillStyle = "#d3c2a0"; q.strokeStyle = "#f4ecda"; q.lineWidth = 0.08 * mm; q.beginPath(); q.ellipse(X(u), Y(v), r * (0.8 + 0.5 * rnd()), r, rnd() * 3, 0, 7); q.fill(); q.stroke(); }
+    // Gehörgang (Luft) mit Hautauskleidung
+    const canalPts = (d) => [[Ry + d, 0], [Ry + 0.0009 + d, 0.004], [Ry + 0.0024 + d, V1 + 0.001], [-Ry - 0.0024 - d, V1 + 0.001], [-Ry - 0.0009 - d, 0.004], [-Ry - d, 0]];
+    q.fillStyle = "#d9a18f"; poly(canalPts(0.00055)); q.fill();
+    q.fillStyle = "#e9b9a6"; poly(canalPts(0.00022)); q.fill();
+    // Paukenhöhle (Luft) mit Schleimhaut, Innenwand mit Promontorium
+    const cav = (d) => { const pts = [], n = 40, y0 = -Ry - 0.0006 - d, y1 = Ry + 0.0006 + d; for (let i = 0; i <= n; i++) { const y = y0 + (y1 - y0) * i / n; pts.push([y, zM(y) - d]); } pts.push([y1, 0.0003], [y0, 0.0003]); return pts; };
+    q.fillStyle = "#cf8c84"; poly(cav(0.0003)); q.fill();
+    // Luft dunkel: Gehörgang und Paukenhöhle
+    gr = q.createLinearGradient(0, Y(V1), 0, Y(0)); gr.addColorStop(0, "#241a1c"); gr.addColorStop(1, "#2e2124"); q.fillStyle = gr; poly(canalPts(0)); q.fill();
+    q.fillStyle = "#2a1d20"; poly(cav(0)); q.fill();
+    // Schleimhaut-Glanz an der Innenwand
+    q.strokeStyle = "rgba(255,220,210,0.35)"; q.lineWidth = 0.05 * mm; q.beginPath(); for (let i = 0; i <= 40; i++) { const y = -Ry - 0.0006 + (2 * Ry + 0.0012) * i / 40; i ? q.lineTo(X(y), Y(zM(y) + 0.00005)) : q.moveTo(X(y), Y(zM(y) + 0.00005)); } q.stroke();
+    // Faserring: kräftiger Knochenwulst, in dem das Trommelfell eingespannt ist
+    for (const sgn of [1, -1]) { q.fillStyle = "#f2ead8"; q.beginPath(); q.ellipse(X(sgn * (Ry + 0.00035)), Y(-0.00005), 0.45 * mm, 0.32 * mm, 0, 0, 7); q.fill(); }
+    // weicher Rand
+    gr = q.createRadialGradient(PX / 2, Y(0.002), PX * 0.3, PX / 2, Y(0.002), PX * 0.48); gr.addColorStop(0, "rgba(27,19,22,0)"); gr.addColorStop(1, "rgba(27,19,22,1)"); q.fillStyle = gr; q.fillRect(0, 0, PX, PY);
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+    const pg = new THREE.PlaneGeometry(U1 - U0, V1 - V0); pg.translate((U0 + U1) / 2, (V0 + V1) / 2, -0.00002);
+    // als Hintergrund zuerst gezeichnet, ohne Tiefe: Instrumente und Röhrchen liegen immer davor
+    add(pg, new THREE.MeshBasicMaterial({ map: tex, depthTest: false, depthWrite: false, side: THREE.DoubleSide }), -10); }
   // Erguss zwischen Trommelfell und Innenwand bis zur Spiegellinie
-  const fluidM = mat(0xd6a03c, { transparent: true, opacity: 0.82, roughness: 0.3 }), drumM = mat(0xd8c6bb, { roughness: 0.5 });
+  const fluidM = new THREE.MeshBasicMaterial({ color: 0xc9902f, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }), drumM = new THREE.MeshBasicMaterial({ color: 0xcdb4a8, side: THREE.DoubleSide });
   let fluid = null, drum = [], lastL = -1, lastH = -1;
   const update = (level, hole, hy) => {
     if (Math.abs(level - lastL) > 0.004 || (level === 0) !== (lastL === 0)) {

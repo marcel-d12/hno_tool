@@ -101,6 +101,12 @@ select { padding: 0 12px; font-weight: 600; font-size: 14px; }
 /* Zweites Bild: Blick durch das Mikroskop. Das Loch zeigt die 3D-Szene, der Rest ist Rahmen */
 #scope { position: fixed; inset-inline-start: 14px; inset-block-end: 34px; width: 236px; margin: 0; padding: 10px 10px 8px; border-radius: var(--r); overflow: hidden; z-index: 4; border: 1px solid var(--line); box-shadow: var(--shadow); pointer-events: none; }
 #scope[hidden] { display: none; }
+#scope.fadein { animation: scopeIn 0.9s cubic-bezier(.2, .7, .2, 1) both; }
+@keyframes scopeIn { from { opacity: 0; transform: translateY(14px) scale(0.94); } to { opacity: 1; transform: none; } }
+/* im dunklen Mikroskopbild: Rahmen dunkel wie ein Monitor statt einer weißen Karte */
+body.dark #scope { border-color: #3a2d2f; box-shadow: 0 10px 40px rgba(0,0,0,0.6); }
+body.dark #scope .hole { border-radius: 14px; box-shadow: 0 0 0 400px #171012, inset 0 0 0 1px #4a3b3d, inset 0 0 24px 6px rgba(0, 0, 0, 0.55); }
+body.dark #scope figcaption { color: #d9cfc4; }
 body.dark { background: #0d0707; }
 /* Einstieg in den Blick durchs OP-Mikroskop: erst das Gerät, dann öffnet sich das Okular */
 #eyepiece { position: absolute; inset: 0; pointer-events: none; display: none; overflow: hidden; }
