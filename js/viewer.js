@@ -226,7 +226,7 @@ export class Viewer {
       geo.computeVertexNormals();
       geo.computeBoundingSphere();
       geo.computeBoundingBox();
-      if (p.ao !== undefined && p.name !== "Tongue" && !/concha/i.test(p.name)) {
+      if (p.ao !== undefined && p.name !== "Tongue" && !/concha|gingiva/i.test(p.name)) {
         const occ = new Uint8Array(p.v); for (let i = 0; i < p.v; i++) occ[i] = 255 - bin[p.ao + i];
         geo.setAttribute("occ", new THREE.BufferAttribute(occ, 1, true));
       }

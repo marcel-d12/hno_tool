@@ -9,7 +9,7 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const ease = (t) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
 const clamp01 = (t) => Math.max(0, Math.min(1, t));
 const seg = (t, a, b) => ease(clamp01((t - a) / (b - a)));   // Teilabschnitt einer Schritt-Animation
-const mat = (color, o = {}) => new THREE.MeshPhysicalMaterial({ color, roughness: o.rough ?? 0.35, metalness: o.metal ? 0.85 : 0, clearcoat: o.metal ? 0 : 0.4, transparent: o.opacity != null, opacity: o.opacity ?? 1, side: THREE.DoubleSide });
+const mat = (color, o = {}) => new THREE.MeshPhysicalMaterial({ color, roughness: o.rough ?? 0.35, metalness: o.metal ? 1 : 0, envMapIntensity: o.metal ? 1.35 : 1, clearcoat: o.metal ? 0 : 0.4, transparent: o.opacity != null, opacity: o.opacity ?? 1, side: THREE.DoubleSide });
 const quatY = (dir) => new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), dir.clone().normalize());
 const sideOf = (S) => (S === "L" ? 1 : -1);
 const lerpColor = (m, a, b, k) => m.color.setHex(a).lerp(new THREE.Color(b), clamp01(k));
@@ -21,28 +21,38 @@ function rod(radius, length, color, metal = true) {
   return new THREE.Mesh(g, mat(color, { metal, rough: 0.3 }));
 }
 // Instrumente nach echten Vorbildern, Ursprung jeweils an der Spitze, Schaft entlang +Y.
-const STEEL = () => mat(0xd3d9df, { metal: true, rough: 0.22 });
+// Polierter Chirurgenstahl spiegelt die Umgebung, Griffe sind matt gebürstet (blenden im OP nicht).
+const STEEL = () => new THREE.MeshPhysicalMaterial({ color: 0xaab3bc, metalness: 1, roughness: 0.2, envMapIntensity: 1.35, side: THREE.DoubleSide });
+const SATIN = () => new THREE.MeshPhysicalMaterial({ color: 0x8d969f, metalness: 1, roughness: 0.48, envMapIntensity: 1.3, side: THREE.DoubleSide });
 const DARK = () => mat(0x2b3138, { rough: 0.55 });
-// Scherengriff mit zwei Fingerringen am Schaftende (Blakesley, Hartmann, Mikrozangen)
+// Scherengriff (Blakesley, Hartmann, Mikrozangen): fester und beweglicher Griffarm mit Fingerringen, Schloss mit Schraube, Blattfeder
 function ringHandle(g, y, r) {
-  const steel = STEEL();
+  const steel = STEEL(), satin = SATIN(), L = 0.056, R = 0.0102;
   for (const k of [1, -1]) {
-    const arm = new THREE.CylinderGeometry(r * 1.1, r * 1.1, 0.05, 10); arm.translate(0, 0.025, 0);
-    const a = new THREE.Mesh(arm, steel); a.position.set(0, y, 0); a.rotation.z = k * (k > 0 ? 1.15 : 1.75); g.add(a);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.0095, r * 1.3, 8, 24), steel);
-    ring.position.set(-Math.sin(a.rotation.z) * 0.058, y + Math.cos(a.rotation.z) * 0.058, 0); g.add(ring);
+    const ang = k > 0 ? 1.15 : 1.75, arm = new THREE.Group(); arm.position.set(0, y, 0); arm.rotation.z = k * ang; g.add(arm);
+    const bar = new THREE.BoxGeometry(r * 3.4, L, r * 2.0, 1, 6, 1);
+    { const p = bar.attributes.position; for (let i = 0; i < p.count; i++) { const t = p.getY(i) / L + 0.5; p.setX(i, p.getX(i) * (1 - 0.35 * t) + Math.sin(t * Math.PI) * r * 2.2 * k); } bar.translate(0, L / 2, 0); bar.computeVertexNormals(); }
+    arm.add(new THREE.Mesh(bar, satin));
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(R, r * 1.7, 12, 44), satin); ring.position.set(0, L + R, 0); ring.scale.set(0.86, 1, 1); arm.add(ring);
+    if (k < 0) { const rest = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(0, L + 2 * R, 0), V(-r * 3, L + 2 * R + 0.006, 0), V(-r * 9, L + 2 * R + 0.009, 0)]), 10, r * 1.2, 8), satin); arm.add(rest); }   // Fingerhaken
   }
-  const joint = new THREE.Mesh(new THREE.SphereGeometry(r * 2.2, 12, 10), steel); joint.position.y = y; g.add(joint);
+  const lock = new THREE.BoxGeometry(r * 5.5, r * 9, r * 3.2); lock.translate(0, y, 0); g.add(new THREE.Mesh(lock, satin));
+  const screw = new THREE.CylinderGeometry(r * 1.9, r * 1.9, r * 4.2, 16); screw.rotateX(Math.PI / 2); screw.translate(0, y, 0); g.add(new THREE.Mesh(screw, steel));
+  const spring = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(-0.004, y + 0.002, 0), V(-0.016, y + 0.012, 0), V(-0.03, y + 0.014, 0)]), 12, r * 0.7, 6), steel); spring.scale.z = 2.4; g.add(spring);
 }
-// Fasszange: dünner Schaft, vorn zwei kleine Löffelmäulchen mit Gelenk. grip(o, k): 0 geschlossen … 1 offen
+// Fasszange (Blakesley): Rohrschaft mit aufliegender Schubstange, vorn zwei löffelförmige Mäulchen mit Gelenk. grip(o, k): 0 geschlossen … 1 offen
 function forceps(length = 0.12, r = 0.0006, jaw = 0.009) {
   const g = new THREE.Group(), steel = STEEL();
   for (const k of [1, -1]) {
-    const cup = new THREE.SphereGeometry(1, 14, 10); cup.scale(r * 1.15, jaw / 2, r * 1.5); cup.translate(k * r * 0.55, jaw / 2, 0);
-    const m = new THREE.Mesh(cup, steel); m.position.y = 0; m.userData.k = k; g.add(m);
+    // Löffelmaul: außen gewölbt, innen flach, zur Spitze hin schmaler
+    const cup = new THREE.SphereGeometry(1, 20, 14);
+    { const p = cup.attributes.position; for (let i = 0; i < p.count; i++) { let x = p.getX(i) * k; const yy = p.getY(i); if (x < 0) x *= 0.18; const w = 1 - 0.38 * Math.max(0, yy); p.setXYZ(i, k * x * r * 1.25 * w, yy * jaw / 2, p.getZ(i) * r * 1.55 * w); } cup.translate(k * r * 0.5, jaw / 2, 0); cup.computeVertexNormals(); }
+    const m = new THREE.Mesh(cup, steel); m.userData.k = k; g.add(m);
   }
-  const hinge = new THREE.CylinderGeometry(r * 1.25, r * 1.25, r * 3.4, 10); hinge.rotateX(Math.PI / 2); hinge.translate(0, jaw, 0); g.add(new THREE.Mesh(hinge, steel));
-  const sh = new THREE.CylinderGeometry(r, r, length, 14); sh.translate(0, jaw + length / 2, 0); g.add(new THREE.Mesh(sh, steel));
+  const hinge = new THREE.CylinderGeometry(r * 1.3, r * 1.3, r * 3.6, 14); hinge.rotateX(Math.PI / 2); hinge.translate(0, jaw, 0); g.add(new THREE.Mesh(hinge, steel));
+  const sh = new THREE.CylinderGeometry(r, r, length, 20); sh.translate(0, jaw + length / 2, 0); g.add(new THREE.Mesh(sh, steel));
+  const push = new THREE.CylinderGeometry(r * 0.48, r * 0.48, length * 0.985, 10); push.translate(0, jaw + length * 0.5, r * 1.12); g.add(new THREE.Mesh(push, steel));
+  const collar = new THREE.CylinderGeometry(r * 2.1, r * 1.5, 0.007, 16); collar.translate(0, jaw + length - 0.0075, 0); g.add(new THREE.Mesh(collar, SATIN()));
   ringHandle(g, jaw + length, r);
   g.userData.jaw = jaw; grip(g, 0);
   return g;
@@ -52,12 +62,16 @@ function grip(g, k) {
   const jaw = g.userData.jaw;
   for (const m of g.children) if (m.userData.k) { const a = m.userData.k * 0.42 * k; m.rotation.z = -a; m.position.set(-Math.sin(a) * jaw, jaw - Math.cos(a) * jaw, 0); }
 }
-// Elevatorium / Raspatorium: Schaft mit flacher, leicht gebogener Arbeitsspitze und geriffeltem Griff
+// Elevatorium nach Freer: flache, leicht gebogene Arbeitsspitze, runder Hals, achtkantiger gebürsteter Griff mit Rillen, zweites Ende hinten
 function spatula(length = 0.12, r = 0.0007) {
-  const g = new THREE.Group(), steel = STEEL();
-  const tip = new THREE.SphereGeometry(1, 16, 12); tip.scale(r * 2.4, 0.0055, r * 0.5); tip.translate(0, 0.005, 0); g.add(new THREE.Mesh(tip, steel));
-  const sh = new THREE.CylinderGeometry(r, r * 1.3, length * 0.55, 14); sh.translate(0, 0.009 + length * 0.275, 0); g.add(new THREE.Mesh(sh, steel));
-  for (let i = 0; i < 9; i++) { const seg = new THREE.CylinderGeometry(r * 2.7, r * 2.7, length * 0.04, 8); seg.translate(0, 0.009 + length * (0.57 + i * 0.05), 0); g.add(new THREE.Mesh(seg, steel)); }
+  const g = new THREE.Group(), steel = STEEL(), satin = SATIN();
+  const blade = (sign) => { const t = new THREE.SphereGeometry(1, 20, 14); const p = t.attributes.position;
+    for (let i = 0; i < p.count; i++) { const yy = p.getY(i); p.setXYZ(i, p.getX(i) * r * 2.5 * (1 - 0.25 * yy * yy), yy * 0.006, p.getZ(i) * r * 0.42 + (1 - yy) * (1 - yy) * r * 0.5); }
+    t.translate(0, 0.006, 0); if (sign < 0) { t.rotateZ(Math.PI); t.translate(0, length + 0.012, 0); } t.computeVertexNormals(); return new THREE.Mesh(t, steel); };
+  g.add(blade(1), blade(-1));
+  for (const [y0, y1, r0, r1] of [[0.011, length * 0.34, r * 0.85, r * 1.5], [length * 0.72, length + 0.001, r * 1.5, r * 0.85]]) { const c = new THREE.CylinderGeometry(r1, r0, y1 - y0, 16); c.translate(0, (y0 + y1) / 2, 0); g.add(new THREE.Mesh(c, steel)); }
+  const h = new THREE.CylinderGeometry(r * 3.1, r * 3.1, length * 0.38, 8); h.translate(0, length * 0.53, 0); g.add(new THREE.Mesh(h, satin));
+  for (let i = 0; i < 14; i++) { const ring = new THREE.TorusGeometry(r * 3.12, r * 0.22, 5, 8); ring.rotateX(Math.PI / 2); ring.rotateY(Math.PI / 8); ring.translate(0, length * (0.36 + 0.026 * i), 0); g.add(new THREE.Mesh(ring, DARK())); }
   return g;
 }
 // Starres Endoskop (Hopkins-Optik): Stahlschaft, Okular, seitlicher Lichtanschluss mit Kabel, Lichtkegel nach vorn

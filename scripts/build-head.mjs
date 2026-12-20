@@ -15,6 +15,7 @@ const DROP = /clavicle|rib$|costal|thoracic|supraspinatus|subclavius|bronchial|l
 const KEEP_EXTRA = /^(Esophagus|Thyroid gland|Left lobe of thyroid gland|Right lobe of thyroid gland|Isthmus of thyroid gland)$/i;
 
 const groupOf = (p) => {
+  if (p.za && p.system === 'muscular') return 'muscle';
   const n = p.name.toLowerCase();
   if (p.system === 'nervous') return 'brain';
   if (n === 'skin' || n === 'eyebrow' || n === 'lip' || n === 'soft tissue') return 'skin';
@@ -42,13 +43,70 @@ const sel = atlas.parts.filter((p) => {
   return !DROP.test(p.name);
 });
 
+// ---- Schädel, Zähne und Gesichtsmuskeln aus Z-Anatomy (CC BY-SA 4.0), optional über ZA=<raw.json aus scripts/export-zanatomy.py> ----
+// Z-Anatomy ist feiner modelliert und enthält die mimische Muskulatur und die Kaumuskeln, die im BodyParts3D-Paket fehlen.
+const zaParts = [];
+if (process.env.ZA) {
+  const raw = JSON.parse(fs.readFileSync(process.env.ZA, 'utf8'));
+  const REPLACED = /^(Frontal bone|Occipital bone|Sphenoid bone|Mandible|Ethmoid|Vomer|(Left|Right) (lacrimal bone|maxilla|palatine bone|parietal bone|temporal bone|zygomatic bone|nasal bone)|.* tooth|Gingiva of (upper|lower) jaw)$/;
+  const boundsOf = (list) => { const b = [[1e9, 1e9, 1e9], [-1e9, -1e9, -1e9]]; for (const [lo, hi] of list) for (let a = 0; a < 3; a++) { b[0][a] = Math.min(b[0][a], lo[a]); b[1][a] = Math.max(b[1][a], hi[a]); } return b; };
+  const rawBounds = (m) => { const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (let i = 0; i < m.pos.length; i++) { const a = i % 3; if (m.pos[i] < lo[a]) lo[a] = m.pos[i]; if (m.pos[i] > hi[a]) hi[a] = m.pos[i]; } return [lo, hi]; };
+  // Lage angleichen: Hirnschädel beider Datensätze übereinanderlegen (nur Verschiebung)
+  const VAULT = /^(Frontal bone|Occipital bone|(Left|Right) parietal bone|(Left|Right) temporal bone)$/, VAULT_ZA = /^(Frontal bone|Occipital bone|Parietal bone\.[lr]|Temporal bone\.[lr])$/;
+  const ours = boundsOf(sel.filter((p) => VAULT.test(p.name)).map((p) => p.bounds)), theirs = boundsOf(Object.entries(raw).filter(([n]) => VAULT_ZA.test(n)).map(([, m]) => rawBounds(m)));
+  const off = [0, 1, 2].map((a) => a === 0 ? 0 : (ours[0][a] + ours[1][a]) / 2 - (theirs[0][a] + theirs[1][a]) / 2);
+  console.log('Z-Anatomy Verschiebung', off.map((x) => x.toFixed(4)), 'Größenverhältnis', [0, 1, 2].map((a) => ((ours[1][a] - ours[0][a]) / (theirs[1][a] - theirs[0][a])).toFixed(3)));
+  const TOOTH = { 'canine': 'secondary canine tooth', 'first molar tooth': 'first secondary molar tooth', 'second molar tooth': 'second secondary molar tooth', 'first premolar': 'first secondary premolar tooth', 'second premolar': 'second secondary premolar tooth', 'lateral incisor': 'lateral secondary incisor tooth', 'medial incisor': 'central secondary incisor tooth' };
+  const rename = (n) => {
+    const m = n.match(/^(.*?)\.([lr])$/), side = m ? (m[2] === 'l' ? 'Left ' : 'Right ') : '';
+    let b = (m ? m[1] : n);
+    const t = b.match(/^(Upper|Lower) (.*)$/);
+    if (t && TOOTH[t[2]]) return side + t[1].toLowerCase() + ' ' + TOOTH[t[2]];
+    b = b.replace(/^Ethmoid bone$/, 'Ethmoid').replace(/^(Deep|Superficial) part of masseter$/, 'Masseter').replace(/^(Superior|Inferior) head of lateral pterygoid muscle$/, 'Lateral pterygoid')
+      .replace(/^(Orbital|Palpebral) part of orbicularis oculi$/, 'Orbicularis oculi').replace(/^Bucinator$/, 'Buccinator').replace(/ muscle$/, '');
+    return side ? side + b[0].toLowerCase() + b.slice(1) : b;
+  };
+  for (let i = sel.length - 1; i >= 0; i--) if (REPLACED.test(sel[i].name)) sel.splice(i, 1);
+  // Zahnfleisch ist in Z-Anatomy ein Netz für beide Kiefer: in zusammenhängende Stücke teilen, damit sich der Unterkiefer öffnen lässt
+  if (raw.Gingiva) {
+    const g = raw.Gingiva, par = Array.from({ length: g.v }, (_, i) => i), find = (x) => { while (par[x] !== x) { par[x] = par[par[x]]; x = par[x]; } return x; };
+    const key = new Map(); for (let i = 0; i < g.v; i++) { const q = g.pos.slice(i * 3, i * 3 + 3).map((x) => x.toFixed(5)).join(','); if (key.has(q)) par[find(i)] = find(key.get(q)); else key.set(q, i); }
+    for (let i = 0; i < g.idx.length; i += 3) { par[find(g.idx[i])] = find(g.idx[i + 1]); par[find(g.idx[i])] = find(g.idx[i + 2]); }
+    let ymin = 1e9, ymax = -1e9; for (let i = 0; i < g.v; i++) { ymin = Math.min(ymin, g.pos[i * 3 + 1]); ymax = Math.max(ymax, g.pos[i * 3 + 1]); }
+    const sum = new Map(); for (let i = 0; i < g.v; i++) { const r = find(i), e = sum.get(r) || [0, 0]; e[0] += g.pos[i * 3 + 1]; e[1]++; sum.set(r, e); }
+    const upper = (v) => { const e = sum.get(find(v)); return e[0] / e[1] > (ymin + ymax) / 2; };
+    for (const [nm, want] of [['Gingiva of upper jaw', true], ['Gingiva of lower jaw', false]]) {
+      const map = new Map(), pos = [], idx = [];
+      for (let i = 0; i < g.idx.length; i += 3) { if (upper(g.idx[i]) !== want) continue; for (let c = 0; c < 3; c++) { const v = g.idx[i + c]; if (!map.has(v)) { map.set(v, pos.length / 3); pos.push(g.pos[v * 3], g.pos[v * 3 + 1], g.pos[v * 3 + 2]); } idx.push(map.get(v)); } }
+      raw[nm] = { v: pos.length / 3, pos, idx };
+    }
+    delete raw.Gingiva;
+  }
+  let k = 0;
+  for (const [n, m] of Object.entries(raw)) {
+    if (/^(Atlas|Axis|Vertebra|Hyoid)/.test(n)) continue;          // Halswirbel und Zungenbein bleiben aus BodyParts3D (passen zu Hals und Kehlkopf)
+    const pos = new Float32Array(m.pos.length); for (let i = 0; i < pos.length; i++) pos[i] = m.pos[i] + off[i % 3];
+    const name = rename(n), muscle = /muscle|masseter|Bucinator|supercilii|Depressor|Levator|Mentalis|Nasalis|Orbicularis|oculi|Procerus|Risorius|Zygomaticus (major|minor)|Occipitalis|Temporopar|pterygoid/i.test(n);
+    // gespiegelte Objekte haben eine umgekehrte Umlaufrichtung: Außenseite nach außen drehen (positives Volumen)
+    const idx = Uint32Array.from(m.idx); let vol = 0; const c = [0, 0, 0];
+    for (let i = 0; i < pos.length; i++) c[i % 3] += pos[i] / (pos.length / 3);
+    for (let i = 0; i < idx.length; i += 3) {
+      const [ax, ay, az, bx, by, bz, cx, cy, cz] = [idx[i], idx[i + 1], idx[i + 2]].flatMap((v) => [pos[v * 3] - c[0], pos[v * 3 + 1] - c[1], pos[v * 3 + 2] - c[2]]);
+      vol += ax * (by * cz - bz * cy) + ay * (bz * cx - bx * cz) + az * (bx * cy - by * cx);
+    }
+    if (vol < 0) for (let i = 0; i < idx.length; i += 3) { const t = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = t; }
+    zaParts.push({ id: 'ZA' + String(++k).padStart(3, '0'), name, conceptId: '', system: muscle ? 'muscular' : 'skeletal', za: { pos, idx } });
+  }
+  console.log('Z-Anatomy:', zaParts.length, 'Teile,', [...new Set(zaParts.map((p) => p.name.replace(/^(Left|Right) /, '').toLowerCase()))].join(', '));
+}
+
 // globale Grenzen für die Quantisierung
 const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
 const meshes = [];
-for (const p of sel) {
-  const b = chunks[p.chunk];
-  const pos = new Float32Array(b.buffer.slice(b.byteOffset + p.positions, b.byteOffset + p.positions + p.vertexCount * 12));
-  const idx = new Uint32Array(b.buffer.slice(b.byteOffset + p.indices, b.byteOffset + p.indices + p.indexCount * 4));
+for (const p of [...sel, ...zaParts]) {
+  const b = p.za ? null : chunks[p.chunk];
+  const pos = p.za ? p.za.pos : new Float32Array(b.buffer.slice(b.byteOffset + p.positions, b.byteOffset + p.positions + p.vertexCount * 12));
+  const idx = p.za ? p.za.idx : new Uint32Array(b.buffer.slice(b.byteOffset + p.indices, b.byteOffset + p.indices + p.indexCount * 4));
   // am Halsschnitt sauber abschneiden (Dreiecke teilen), Vertices neu nummerieren
   const remap = new Map(); const np = []; const ni = []; let cut = false;
   const vert = (key, x, y, z) => { let i = remap.get(key); if (i === undefined) { i = np.length / 3; remap.set(key, i); np.push(x, y, z); } return i; };
@@ -101,6 +159,37 @@ for (const p of sel) {
     }
     for (let i = 0; i < fv.length; i += 3) for (let a = 0; a < 3; a++) { min[a] = Math.min(min[a], fv[i + a]); max[a] = Math.max(max[a], fv[i + a]); }
     meshes.push({ p: { id: 'FLESH', name: 'Soft tissue', conceptId: '', system: 'integumentary' }, np: fv, ni: fi, cut: false, capOnly: true });
+  }
+  // Haut, Lippen und Ohrmuschel sind im Datensatz grob: zweimal nach Loop unterteilen, das glättet Kontur und Schattierung
+  if (/^(Skin|Lip|External ear)$/.test(p.name) && ni.length) {
+    for (let it = 0; it < 2; it++) {
+      const nv = np.length / 3, edges = new Map(), nb = Array.from({ length: nv }, () => new Set());
+      const ek = (a, b) => a < b ? a * nv + b : b * nv + a;
+      for (let i = 0; i < ni.length; i += 3) for (let e = 0; e < 3; e++) {
+        const a = ni[i + e], b = ni[i + (e + 1) % 3], c = ni[i + (e + 2) % 3], k = ek(a, b);
+        let ed = edges.get(k); if (!ed) edges.set(k, ed = { a, b, opp: [], id: -1 }); ed.opp.push(c); nb[a].add(b); nb[b].add(a);
+      }
+      const bnd = Array.from({ length: nv }, () => []);
+      for (const ed of edges.values()) if (ed.opp.length !== 2) { bnd[ed.a].push(ed.b); bnd[ed.b].push(ed.a); }
+      const out = new Array(nv * 3);
+      for (let v = 0; v < nv; v++) {
+        const o = v * 3;
+        if (bnd[v].length === 2) { for (let c = 0; c < 3; c++) out[o + c] = 0.75 * np[o + c] + 0.125 * (np[bnd[v][0] * 3 + c] + np[bnd[v][1] * 3 + c]); }
+        else if (bnd[v].length) { for (let c = 0; c < 3; c++) out[o + c] = np[o + c]; }
+        else { const n = nb[v].size, beta = n > 3 ? 3 / (8 * n) : 3 / 16; for (let c = 0; c < 3; c++) { let sm = 0; for (const w of nb[v]) sm += np[w * 3 + c]; out[o + c] = (1 - n * beta) * np[o + c] + beta * sm; } }
+      }
+      for (const ed of edges.values()) {
+        ed.id = out.length / 3;
+        for (let c = 0; c < 3; c++) out.push(ed.opp.length === 2 ? 0.375 * (np[ed.a * 3 + c] + np[ed.b * 3 + c]) + 0.125 * (np[ed.opp[0] * 3 + c] + np[ed.opp[1] * 3 + c]) : 0.5 * (np[ed.a * 3 + c] + np[ed.b * 3 + c]));
+      }
+      const tri = [];
+      for (let i = 0; i < ni.length; i += 3) {
+        const [a, b, c] = [ni[i], ni[i + 1], ni[i + 2]], ab = edges.get(ek(a, b)).id, bc = edges.get(ek(b, c)).id, ca = edges.get(ek(c, a)).id;
+        tri.push(a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca);
+      }
+      np.length = 0; for (let i = 0; i < out.length; i++) np.push(out[i]);
+      ni.length = 0; for (let i = 0; i < tri.length; i++) ni.push(tri[i]);
+    }
   }
   if (!ni.length) continue;
   for (let i = 0; i < np.length; i += 3) for (let a = 0; a < 3; a++) { min[a] = Math.min(min[a], np[i + a]); max[a] = Math.max(max[a], np[i + a]); }
@@ -230,7 +319,7 @@ for (const { p, np, ni, cut, capOnly, ao } of meshes) {
 }
 fs.mkdirSync(out, { recursive: true });
 fs.writeFileSync(new URL('head.bin', out), Buffer.concat(bufs));
-fs.writeFileSync(new URL('head.json', out), JSON.stringify({ source: 'BodyParts3D 4.0, CC BY 4.0', min, scale, parts }));
+fs.writeFileSync(new URL('head.json', out), JSON.stringify({ source: process.env.ZA ? 'BodyParts3D 4.0, CC BY 4.0; Z-Anatomy, CC BY-SA 4.0' : 'BodyParts3D 4.0, CC BY 4.0', min, scale, parts }));
 const g = {}; for (const p of parts) g[p.group] = (g[p.group] || 0) + 1;
 console.log('offen:', parts.filter((p) => p.o).map((p) => p.name).join(', '));
 console.log(parts.length, 'Teile', (offset / 1e6).toFixed(1), 'MB', parts.reduce((s, p) => s + p.i / 3, 0), 'Dreiecke', g);
