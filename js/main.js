@@ -31,7 +31,7 @@ const state = {
   level: pref.get("level", "patient"),
   card: null,          // { kind: "part"|"parts"|"proc"|"text", ... }
   busy: null,          // AbortController der laufenden KI-Anfrage
-  view: "anatomy",     // anatomy | skeleton | outside
+  view: "outside",     // outside | anatomy | skeleton
   cut: "off",          // off | side | front | top
   cutPos: 0.5,         // Lage des Schnitts, 0 bis 1
   labelSpec: [],       // Beschriftungen des laufenden Schritts
@@ -116,7 +116,7 @@ function renderChips() {
   }));
   const mk = (label, on, fn) => { const b = document.createElement("button"); b.type = "button"; b.textContent = label; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); b.onclick = fn; return b; };
   const free = !player.active;
-  $("views").replaceChildren(...[["anatomy", "vAnatomy"], ["skeleton", "vSkeleton"], ["outside", "vOutside"]].map(([id, key]) =>
+  $("views").replaceChildren(...[["outside", "vOutside"], ["anatomy", "vAnatomy"], ["skeleton", "vSkeleton"]].map(([id, key]) =>
     mk(t(key, L), free && state.view === id, () => { state.view = id; stopPlayer(); state.card && state.card.kind === "proc" && (state.card = null); renderCard(); applyView(); renderChips(); })));
   $("cuts").replaceChildren(...[["off", "cOff"], ["side", "cSide"], ["front", "cFront"], ["top", "cTop"]].map(([id, key]) =>
     mk(t(key, L), free && state.cut === id, () => setCut(id))));
@@ -130,6 +130,14 @@ function setStatus(text, busy = false) { $("status").textContent = text || ""; $
 // Modell in die freie Fläche zwischen Bedienfeld und Karte rücken
 function layoutStage() {
   const W = window.innerWidth, H = window.innerHeight;
+  { // großes Mikroskopbild (während des Eingriffs): auf breiten Bildschirmen in die freie Fläche über der Karte
+    const sc = $("scope"), card = $("card"), st = sc.style;
+    st.left = st.top = st.bottom = st.width = st.insetInlineStart = "";
+    if (sc.classList.contains("big") && !card.hidden && !window.matchMedia("(max-width: 860px)").matches) {
+      const r = card.getBoundingClientRect(), w = Math.max(150, Math.min(330, r.width, r.top - 56 - 58));
+      st.insetInlineStart = "auto"; st.left = `${r.left + (r.width - w) / 2}px`; st.top = "56px"; st.bottom = "auto"; st.width = `${w}px`;
+    }
+  }
   viewer.labelAvoid = [$("panel"), $("card"), $("scope")].filter((el) => !el.hidden).map((el) => el.getBoundingClientRect()).filter((r) => r.width);
   if (window.matchMedia("(max-width: 860px)").matches) { viewer.viewAspect = null; viewer.setShift(0, $("card").hidden ? 0.06 : 0.2); return; }
   let lo = 0, hi = W;
@@ -254,6 +262,7 @@ function speakStep() {
   const c = state.card;
   if (!c || c.kind !== "proc") return;
   const text = PROC_TEXT[c.proc.id].steps[c.step][state.level === "medical" ? "m" : "p"][state.lang];
+  const clip = `audio/${state.lang}/${c.proc.id}-${c.step + 1}-${state.level === "medical" ? "m" : "p"}.mp3`;   // eingesprochene Aufnahme, falls vorhanden
   tts.speak(text, state.lang, () => {
     // automatisch weiter, sobald auch die Animation fertig ist
     const wait = () => {
@@ -262,7 +271,7 @@ function speakStep() {
       if (c.step < 3) setTimeout(() => { if (state.card === c) player.go(c.step + 1); }, 900);
     };
     wait();
-  });
+  }, clip);
 }
 
 // ---- Freitext -------------------------------------------------------------
@@ -309,7 +318,7 @@ $("lang").value = state.lang;
 $("lang").onchange = () => { state.lang = $("lang").value; pref.set("lang", state.lang); applyLang(); if (state.card && state.card.kind === "proc") speakStep(); else tts.cancelPending(); };
 for (const b of $("level").children) b.onclick = () => { state.level = b.dataset.level; pref.set("level", state.level); applyLang(); if (state.card && state.card.kind === "proc") speakStep(); };
 $("mute").onclick = () => { tts.muted = !tts.muted; pref.set("mute", tts.muted ? "1" : "0"); if (tts.muted) tts.stop(); applyLang(); if (!tts.muted && state.card && state.card.kind === "proc") speakStep(); };
-$("reset").onclick = () => { state.view = "anatomy"; state.cut = "off"; viewer.extraOn.clear(); clearAll(); };
+$("reset").onclick = () => { state.view = "outside"; state.cut = "off"; viewer.extraOn.clear(); clearAll(); };
 $("cutpos").oninput = () => { state.cutPos = $("cutpos").value / 1000; applyView(); };
 $("close").onclick = () => clearAll({ keepCamera: !player.active });
 $("prev").onclick = () => player.go(player.step - 1);

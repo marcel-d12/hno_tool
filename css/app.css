@@ -125,6 +125,7 @@ select { padding: 0 12px; font-weight: 600; font-size: 14px; }
   #foot { display: none; }
   #scope { inset-block-end: auto; inset-block-start: 104px; inset-inline-start: 8px; width: 132px; padding: 6px 6px 5px; }
   #scope figcaption { font-size: 10.5px; margin-top: 5px; }
+  #scope.big { width: 190px; }
   body.panel-open #card { display: none; }
 }
 @media (max-width: 420px) {

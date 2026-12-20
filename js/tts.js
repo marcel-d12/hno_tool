@@ -1,4 +1,5 @@
-// Vorlesen über die Sprachausgabe des Browsers (Web Speech API). Nichts verlässt das Gerät.
+// Vorlesen: zuerst eine eingesprochene Aufnahme (audio/<Sprache>/<Eingriff>-<Schritt>-<p|m>.mp3), falls sie vorhanden ist,
+// sonst die Sprachausgabe des Browsers (Web Speech API). Nichts verlässt das Gerät.
 import { LANGS } from "./i18n.js";
 const synth = "speechSynthesis" in window ? window.speechSynthesis : null;
 let voices = [];
@@ -28,14 +29,21 @@ export const tts = {
   muted: false,
   available: !!synth,
   hasVoice(lang) { const code = LANGS.find((l) => l.id === lang).speech.slice(0, 2); return voices.some((v) => v.lang.toLowerCase().startsWith(code)); },
-  stop() { if (synth) synth.cancel(); },
+  stop() { if (synth) synth.cancel(); if (this._audio) { this._audio.onended = this._audio.onerror = null; this._audio.pause(); this._audio = null; } },
   // spricht den Text; onEnd wird aufgerufen, wenn fertig (auch stumm, dann nach geschätzter Lesezeit)
-  speak(text, lang, onEnd) {
+  speak(text, lang, onEnd, clip) {
     this.stop();
     clearTimeout(this._timer);
     const token = (this._token = {});
     const done = () => { if (this._token === token) onEnd && onEnd(); };
     const readingTime = Math.max(6000, text.length * 62);
+    if (clip && !this.muted && !this._noClip?.has(clip)) {
+      const a = (this._audio = new Audio(clip));
+      a.onended = done;
+      a.onerror = () => { (this._noClip || (this._noClip = new Set())).add(clip); if (this._token === token) this.speak(text, lang, onEnd); };
+      a.play().catch(() => a.onerror && a.onerror());
+      return;
+    }
     if (!synth || this.muted || !text) { this._timer = setTimeout(done, readingTime); return; }
     const info = LANGS.find((l) => l.id === lang);
     const code = info.speech.slice(0, 2);

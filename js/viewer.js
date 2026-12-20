@@ -274,7 +274,8 @@ export class Viewer {
   // Zweites kleines Bild (z. B. Blick durch das Ohrmikroskop): eigene Kamera, gezeichnet in das Fenster von insetEl
   _renderInset() {
     const el = this.insetEl, cfg = this.inset, on = !!cfg;
-    if (el && el.hidden === on) { el.hidden = !on; this.onInset && this.onInset(on); }
+    const big = on && !!cfg.big;
+    if (el && (el.hidden === on || el.classList.contains("big") !== big)) { el.hidden = !on; el.classList.toggle("big", big); this.onInset && this.onInset(on); }
     if (!on || !el) return;
     const hole = el.querySelector(".hole") || el, r = hole.getBoundingClientRect(), c = this.canvas.getBoundingClientRect();
     if (r.width < 8) return;
