@@ -337,7 +337,7 @@ export class Viewer {
     const covered = skinShown && !this.section;
     // gescannter Kopf für die Hautansicht: ersetzt dort Haut, Lippen, Augen, Brauen und Ohrmuschel des Anatomiemodells
     const faceOn = !!this.face && covered && !this.peel && !this.overrides?.size && (!this.focus || (this.focus.size === 1 && this.focus.has(skin.id)));
-    if (this.face) this.face.visible = faceOn;
+    if (this.face) this.face.visible = faceOn || !!this.faceForce;
     if (faceOn !== !!this._faceOn) { this._faceOn = faceOn; force = true; }
     for (const part of this.parts.values()) {
       let s = this.stateOf(part);

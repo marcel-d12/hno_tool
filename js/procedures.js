@@ -3,8 +3,9 @@
 // (Flüssigkeit, Röhrchen, Instrumente, Luft- und Schallteilchen).
 import * as THREE from "three";
 import { NECK_FADE } from "./viewer.js";
-import { buildEarRig, aim, jaw, drumDepth, DRUM_R } from "./earscope.js";
-import { ANCHOR, EAR, CONCHA, conchaGeometry, nasalGeometry, airwayGeometry, earFrame, earGeo, tubeGeometry, septumGeometry, oralGeometry, lipGeometry, tympanumGeometry, sinusFill, ostiumGeometry, blob } from "./extras.js";
+import { buildEarRig, aim, jaw, drumDepth, DRUM_R, tissuePlate } from "./earscope.js";
+import { ANCHOR, EAR, CONCHA, conchaGeometry, nasalGeometry, airwayGeometry, earFrame, earGeo, tubeGeometry, septumGeometry, oralGeometry, lipGeometry, tympanumGeometry, sinusFill, ostiumGeometry, blob, FACE_CUT, FACE_FIT } from "./extras.js";
+export const EARFIT = [0.011, -0.0106, -0.021];
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const ease = (t) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
@@ -237,11 +238,15 @@ const grommet = {
     P.drain = flow(ctx, new Flow(v.scene, new THREE.CatmullRomCurve3([E.M(0.006, -0.0036, 0.0006), F.P(0.045, 1.5732, 0.0006), F.P(0.056, 1.569, 0.0006), F.P(0.066, 1.5645, 0.0006)]), 6, 0x12b5a6, 0.00042));
     P.drain.speed = 0.16;
     P.parts = Object.fromEntries(["MALLEUS", "INCUS", "STAPES", "COCHLEA", "TUBE", "TYMP"].map((k) => [k, v.parts.get(`X_${k}_${S}`)]));
+    // Übersicht wie im Lehrbuch: echtes (gescanntes) Ohr mit einem Stück Haut, dahinter ein Gewebeschnitt
+    P.plate = obj(ctx, tissuePlate(F.P));
+    P.cutC = F.P(-0.002, 1.58);
     P.time = 0;
     ctx.P = P;
   },
   dispose(ctx) {
     const P = ctx.P;
+    ctx.viewer.faceForce = false; FACE_CUT.uCutC.value.w = 0; if (ctx.viewer.face) { ctx.viewer.face.visible = false; ctx.viewer.face.position.set(FACE_FIT.x, FACE_FIT.y, FACE_FIT.z); if (ctx.viewer.face.userData.eyes) ctx.viewer.face.userData.eyes.visible = true; }
     for (const k of ["MALLEUS", "INCUS", "STAPES"]) P.parts[k].mesh.position.set(0, 0, 0);
     P.parts.COCHLEA.mat.emissive.setHex(0); P.parts.TUBE.mat.color.copy(P.parts.TUBE.base);
     ctx.viewer.setGeometry(P.parts.TUBE, tubeGeometry(P.s, 0));
@@ -251,13 +256,14 @@ const grommet = {
   vis(ctx, step) {
     const S = ctx.side, ear = ids(ctx.viewer, /^External ear$/);
     const more = { X_AIRWAY: "ghost" };
+    if (ctx.viewer.face) { for (const id of ear) more[id] = "hide"; ear.length = 0; }
     // beim Eingriff schaut man schräg in den Gehörgang: Ohrmuschel und Gangwand werden durchsichtig
     return peel(ctx, [...ear, ...["CANAL", "TYMP", "TUBE", "MALLEUS", "INCUS", "STAPES", "COCHLEA", "CANALS", "NERVE", "TORUS"].map((k) => `X_${k}_${S}`)], more);
   },
   view(ctx, step) {
     const { F, s, E } = ctx.P;
     const dir = F.nrm.clone().add(V(s * 0.05, 0.1, 0));
-    if (step === 0) return { target: F.P(0.027, 1.5800), dir, distance: 0.135 };
+    if (step === 0) return { target: F.P(0.014, 1.5800), dir, distance: 0.16 };
     // der Eingriff selbst: das große Bild ist der Blick durch das Ohrmikroskop
     if (step === 2) return { target: ctx.P.O.clone().add(V(0, 0.0002, 0)), dir: V(-ctx.P.a * 0.05, 0.2, 1), distance: 0.025 };
     return { target: F.P(0.031, 1.5795), dir, distance: step === 3 ? 0.07 : 0.082 };
@@ -347,7 +353,11 @@ const grommet = {
     // im Eingriff steht der Aufbau in der Mikroskop-Szene (großes Bild), sonst am Ohr mit kleinem Mikroskopbild
     const micro = step === 2;
     v.inset = micro ? null : (v.fly ? v.inset : P.inset);
-    R.scene.visible = micro; P.speculum.visible = false; document.body.classList.toggle("dark", micro);
+    R.scene.visible = micro; P.speculum.visible = false; P.plate.visible = !micro;
+    if (v.face && !P.faced) { P.faced = true; v.setOverrides(grommet.vis(ctx, step)); }      // der Scan kann erst nach dem Start geladen sein
+    if (v.face) { v.faceForce = !micro; v.face.visible = !micro; if (v.face.userData.eyes) v.face.userData.eyes.visible = false; FACE_CUT.uCutC.value.set(P.cutC.x, P.cutC.y, P.cutC.z, 0.045); FACE_CUT.uCutN.value.copy(E.F.nrm);
+      // der Scan hat etwas andere Proportionen als das Anatomiemodell: für die Ohransicht so verschieben, dass sein Gehörgang auf dem des Modells liegt
+      v.face.position.set(FACE_FIT.x + P.s * EARFIT[0], FACE_FIT.y + EARFIT[1], FACE_FIT.z + EARFIT[2]); } document.body.classList.toggle("dark", micro);
     if (Math.abs(fluid - P.level) > 0.0015 || (fluid === 0) !== (P.level === 0)) { P.level = fluid; v.setGeometry(P.fluid, P.fluidGeo(Math.max(0.02, fluid))); }
     P.fluid.mesh.visible = fluid > 0.03;
     // Ohrtrompete: geschwollene Schleimhaut schnürt die Engstelle zu

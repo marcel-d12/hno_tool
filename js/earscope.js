@@ -257,3 +257,58 @@ export function buildEarRig(a) {
   scene.visible = false;
   return { rig, surf, drum, reflex, tube, tools, scene, setEffusion, setSlit, setDrop, Q, Qp, nQ, rd: tx, ty };
 }
+
+// ---- Gewebeschnitt hinter dem Ohr (wie im Lehrbuchbild): Haut, Fett, Knorpel, Schläfenbein mit Warzenfortsatz-Zellen ----------
+// P(u, y, off): Punkt in der Ohrebene (u = nach innen, y = Höhe, off = nach vorn). Die Tafel liegt knapp hinter Gehörgang und Paukenhöhle.
+export function tissuePlate(P, off = -0.0056) {
+  const U0 = -0.0045, U1 = 0.092, Y0 = 1.538, Y1 = 1.622, K = 1024 / (U1 - U0), W = 1024, H = Math.round((Y1 - Y0) * K);
+  const c = document.createElement("canvas"); c.width = W; c.height = H;
+  const g = c.getContext("2d"), X = (u) => (u - U0) * K, Y = (y) => (Y1 - y) * K, mm = K / 1000;
+  let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const path = (pts) => { g.beginPath(); pts.forEach(([u, y], i) => (i ? g.lineTo(X(u), Y(y)) : g.moveTo(X(u), Y(y)))); };
+  // Knochen
+  g.fillStyle = "#e9ddc3"; g.fillRect(0, 0, W, H);
+  for (let i = 0; i < 2600; i++) { const x = rnd() * W, y = rnd() * H, r = (0.12 + 0.3 * rnd()) * mm; g.fillStyle = `rgba(150,118,78,${0.1 + 0.16 * rnd()})`; g.beginPath(); g.ellipse(x, y, r * (1 + rnd()), r, rnd() * 3, 0, 7); g.fill(); }
+  // dichtes Felsenbein um das Innenohr
+  let gr = g.createRadialGradient(X(0.041), Y(1.583), 0, X(0.041), Y(1.583), 17 * mm); gr.addColorStop(0, "rgba(246,239,222,1)"); gr.addColorStop(0.7, "rgba(244,236,218,0.9)"); gr.addColorStop(1, "rgba(244,236,218,0)");
+  g.fillStyle = gr; g.fillRect(0, 0, W, H);
+  // luftgefüllte Zellen des Warzenfortsatzes (oben und unter dem Gehörgang)
+  const cells = (u0, u1, y0, y1, n) => { for (let i = 0; i < n; i++) { const u = u0 + rnd() * (u1 - u0), y = y0 + rnd() * (y1 - y0), r = (0.35 + 0.75 * rnd()) * mm;
+    g.fillStyle = "#dccfb1"; g.strokeStyle = "#f1e8d4"; g.lineWidth = 0.25 * mm; g.beginPath(); g.ellipse(X(u), Y(y), r * (0.8 + 0.6 * rnd()), r, rnd() * 3, 0, 7); g.fill(); g.stroke();
+    g.fillStyle = "rgba(90,66,45,0.22)"; g.beginPath(); g.ellipse(X(u) + r * 0.15, Y(y) - r * 0.15, r * 0.6, r * 0.55, 0, 0, 7); g.fill(); } };
+  cells(0.011, 0.03, 1.594, 1.618, 110); cells(0.01, 0.022, 1.548, 1.569, 45);
+  // Weichteile außen: Muskel und Bindegewebe bis zur gewellten Knochengrenze, darüber Fett und Haut
+  const bone = (y) => 0.0092 + 0.0016 * Math.sin(y * 420) + 0.001 * Math.sin(y * 990);
+  const band = (uA, uB, col) => { g.fillStyle = col; g.beginPath(); g.moveTo(X(uA(Y1)), 0); for (let y = Y1; y >= Y0; y -= 0.0008) g.lineTo(X(uB(y)), Y(y)); for (let y = Y0; y <= Y1; y += 0.0008) g.lineTo(X(uA(y)), Y(y)); g.closePath(); g.fill(); };
+  const skinU = (y) => -0.0034 + 0.0006 * Math.sin(y * 300);
+  band(skinU, bone, "#cf958a");
+  for (let i = 0; i < 160; i++) { const y = Y0 + rnd() * (Y1 - Y0), u = 0.002 + rnd() * 0.0065; g.strokeStyle = `rgba(150,70,66,${0.12 + 0.12 * rnd()})`; g.lineWidth = 0.25 * mm; g.beginPath(); g.moveTo(X(u), Y(y)); g.lineTo(X(u + 0.001 + 0.002 * rnd()), Y(y + 0.004 * (rnd() - 0.5))); g.stroke(); }
+  band((y) => skinU(y) + 0.0013, (y) => skinU(y) + 0.0048 + 0.0005 * Math.sin(y * 700), "#f0d79c");
+  for (let i = 0; i < 240; i++) { const y = Y0 + rnd() * (Y1 - Y0), u = skinU(y) + 0.0016 + rnd() * 0.003; g.strokeStyle = "rgba(196,150,70,0.5)"; g.lineWidth = 0.18 * mm; g.beginPath(); g.arc(X(u), Y(y), (0.35 + 0.3 * rnd()) * mm, 0, 7); g.stroke(); }
+  band(skinU, (y) => skinU(y) + 0.0013, "#dca58c");
+  g.strokeStyle = "#b9795f"; g.lineWidth = 0.3 * mm; g.beginPath(); for (let y = Y1; y >= Y0; y -= 0.0008) g.lineTo(X(skinU(y)) + 0.15 * mm, Y(y)); g.stroke();
+  // Knochenrand (Kompakta) als helle Linie
+  g.strokeStyle = "#f7f0df"; g.lineWidth = 0.7 * mm; g.beginPath(); for (let y = Y1; y >= Y0; y -= 0.0008) g.lineTo(X(bone(y)), Y(y)); g.stroke();
+  // Gehörgang: außen Knorpel, innen knöchern, durchgehend mit Haut ausgekleidet
+  const canal = [[-0.006, 1.5794], [0.002, 1.58], [0.009, 1.5822], [0.018, 1.5818], [0.0265, 1.581]];
+  g.lineCap = "butt"; g.lineJoin = "round";
+  path(canal.slice(0, 3)); g.strokeStyle = "#cfdde2"; g.lineWidth = 2 * 7.4 * mm; g.stroke();
+  path(canal.slice(0, 3)); g.strokeStyle = "#cf958a"; g.lineWidth = 2 * 5.6 * mm; g.stroke();
+  path(canal); g.strokeStyle = "#f7f0df"; g.lineWidth = 2 * 5.5 * mm; g.globalCompositeOperation = "source-atop"; g.globalAlpha = 0.0; g.stroke(); g.globalAlpha = 1; g.globalCompositeOperation = "source-over";
+  path(canal); g.strokeStyle = "#e3a898"; g.lineWidth = 2 * 5.1 * mm; g.stroke();
+  path(canal); g.strokeStyle = "#a9635c"; g.lineWidth = 2 * 4.1 * mm; g.stroke();
+  // Paukenhöhle und Ohrtrompete: Schleimhaut, zur Nase hin von Muskel umgeben
+  path([[0.047, 1.5745], [0.058, 1.5685], [0.07, 1.5625], [0.094, 1.553]]); g.strokeStyle = "rgba(205,140,130,0.9)"; g.lineWidth = 15 * mm; g.lineCap = "round"; g.stroke();
+  path([[0.06, 1.567], [0.075, 1.56], [0.094, 1.55]]); g.strokeStyle = "rgba(190,112,108,0.55)"; g.lineWidth = 8 * mm; g.stroke();
+  g.fillStyle = "#e2a79a"; g.beginPath(); g.ellipse(X(0.0305), Y(1.5822), 5.6 * mm, 9.2 * mm, 0, 0, 7); g.fill();
+  g.fillStyle = "#a6605a"; g.beginPath(); g.ellipse(X(0.0305), Y(1.5822), 4.4 * mm, 8 * mm, 0, 0, 7); g.fill();
+  // weiche Ränder oben, unten und innen
+  g.globalCompositeOperation = "destination-out";
+  const edge = (x0, y0, x1, y1) => { const q = g.createLinearGradient(x0, y0, x1, y1); q.addColorStop(0, "rgba(0,0,0,1)"); q.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = q; g.fillRect(0, 0, W, H); };
+  edge(0, 0, 0, 0.12 * H); edge(0, H, 0, 0.88 * H); edge(W, 0, 0.86 * W, 0);
+  g.globalCompositeOperation = "source-over";
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+  const geo = new THREE.BufferGeometry(), cs = [[U0, Y0], [U1, Y0], [U1, Y1], [U0, Y1]].map(([u, y]) => P(u, y, off));
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(cs.flatMap((p) => [p.x, p.y, p.z]), 3)); geo.setAttribute("uv", new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2)); geo.setIndex([0, 1, 2, 0, 2, 3]); geo.computeVertexNormals();
+  return new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85, alphaHash: true, side: THREE.DoubleSide }));
+}
