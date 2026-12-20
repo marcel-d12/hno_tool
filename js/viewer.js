@@ -335,6 +335,10 @@ export class Viewer {
     const skin = this.skinPart || (this.skinPart = [...this.parts.values()].find((p) => p.name === "Skin"));
     const skinShown = !!skin && this.stateOf(skin) === "show";
     const covered = skinShown && !this.section;
+    // gescannter Kopf für die Hautansicht: ersetzt dort Haut, Lippen, Augen, Brauen und Ohrmuschel des Anatomiemodells
+    const faceOn = !!this.face && covered && !this.peel && !this.overrides?.size && (!this.focus || (this.focus.size === 1 && this.focus.has(skin.id)));
+    if (this.face) this.face.visible = faceOn;
+    if (faceOn !== !!this._faceOn) { this._faceOn = faceOn; force = true; }
     for (const part of this.parts.values()) {
       let s = this.stateOf(part);
       if (covered && s === "show" && !part.always && !/^(skin|eye|ear)$/.test(part.group)) s = "hide";
@@ -345,7 +349,7 @@ export class Viewer {
       if (!force && key === part.state) continue;
       part.state = key; part.st8 = s;
       const m = part.mat;
-      part.mesh.visible = s !== "hide";
+      part.mesh.visible = s !== "hide" && !faceOn;
       m.emissive.setHex(0x000000);
       m.color.copy(part.base);
       part.mesh.renderOrder = 0;
@@ -390,7 +394,7 @@ export class Viewer {
         const c = part.mesh.localToWorld(g.boundingSphere.center.clone());
         vis = this.plane.distanceToPoint(c) > -Math.max(0.004, g.boundingSphere.radius * 0.9);
       }
-      if (!part.manual) part.mesh.visible = vis;
+      if (!part.manual) part.mesh.visible = vis && !this._faceOn;
     }
   }
 
@@ -586,6 +590,7 @@ export class Viewer {
   pickAt(ndc) {
     const ray = this._ray || (this._ray = new THREE.Raycaster());
     ray.setFromCamera(ndc, this.camera);
+    if (this.face && this.face.visible) return ray.intersectObject(this.face, false).length ? this.skinPart : null;
     const meshes = [];
     for (const p of this.parts.values()) if (this.pickable(p)) meshes.push(p.mesh);
     let hits = ray.intersectObjects(meshes, false);

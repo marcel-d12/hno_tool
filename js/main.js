@@ -1,7 +1,7 @@
 // Oberfläche: verbindet 3D-Ansicht, Eingriffe, Freitext, Sprachen und Vorlesen.
 import * as THREE from "three";
 import { Viewer, GROUPS } from "./viewer.js";
-import { addExtras, loadReal, EXTRA_SETS } from "./extras.js";
+import { addExtras, loadReal, loadFace, EXTRA_SETS } from "./extras.js";
 import { Player, PROCEDURES } from "./procedures.js";
 import { PROC_TEXT } from "./texts.js";
 import { displayName, groupLabel } from "./names.js";
@@ -31,7 +31,7 @@ const state = {
   level: pref.get("level", "patient"),
   card: null,          // { kind: "part"|"parts"|"proc"|"text", ... }
   busy: null,          // AbortController der laufenden KI-Anfrage
-  view: "outside",     // outside | anatomy | skeleton
+  view: "anatomy",     // anatomy | skeleton | outside
   cut: "off",          // off | side | front | top
   cutPos: 0.5,         // Lage des Schnitts, 0 bis 1
   labelSpec: [],       // Beschriftungen des laufenden Schritts
@@ -116,7 +116,7 @@ function renderChips() {
   }));
   const mk = (label, on, fn) => { const b = document.createElement("button"); b.type = "button"; b.textContent = label; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); b.onclick = fn; return b; };
   const free = !player.active;
-  $("views").replaceChildren(...[["outside", "vOutside"], ["anatomy", "vAnatomy"], ["skeleton", "vSkeleton"]].map(([id, key]) =>
+  $("views").replaceChildren(...[["anatomy", "vAnatomy"], ["skeleton", "vSkeleton"], ["outside", "vOutside"]].map(([id, key]) =>
     mk(t(key, L), free && state.view === id, () => { state.view = id; stopPlayer(); state.card && state.card.kind === "proc" && (state.card = null); renderCard(); applyView(); renderChips(); })));
   $("cuts").replaceChildren(...[["off", "cOff"], ["side", "cSide"], ["front", "cFront"], ["top", "cTop"]].map(([id, key]) =>
     mk(t(key, L), free && state.cut === id, () => setCut(id))));
@@ -318,7 +318,7 @@ $("lang").value = state.lang;
 $("lang").onchange = () => { state.lang = $("lang").value; pref.set("lang", state.lang); applyLang(); if (state.card && state.card.kind === "proc") speakStep(); else tts.cancelPending(); };
 for (const b of $("level").children) b.onclick = () => { state.level = b.dataset.level; pref.set("level", state.level); applyLang(); if (state.card && state.card.kind === "proc") speakStep(); };
 $("mute").onclick = () => { tts.muted = !tts.muted; pref.set("mute", tts.muted ? "1" : "0"); if (tts.muted) tts.stop(); applyLang(); if (!tts.muted && state.card && state.card.kind === "proc") speakStep(); };
-$("reset").onclick = () => { state.view = "outside"; state.cut = "off"; viewer.extraOn.clear(); clearAll(); };
+$("reset").onclick = () => { state.view = "anatomy"; state.cut = "off"; viewer.extraOn.clear(); clearAll(); };
 $("cutpos").oninput = () => { state.cutPos = $("cutpos").value / 1000; applyView(); };
 $("close").onclick = () => clearAll({ keepCamera: !player.active });
 $("prev").onclick = () => player.go(player.step - 1);
@@ -355,6 +355,7 @@ window.addEventListener("resize", () => renderCard());
 applyLang();
 viewer.load("./models/", (p) => { $("loader-bar").style.width = Math.round(p * 100) + "%"; }).then(() => loadReal("./models/")).then((real) => {
   addExtras(viewer, real); applyView(); if (window.__hno) window.__hno.real = real;
+  loadFace("./models/").then((face) => { if (!face) return; viewer.scene.add(face); viewer.face = face; viewer.apply(true); });
   $("loader").classList.add("gone");
   setStatus(t("hint", state.lang));
   window.ready = true;

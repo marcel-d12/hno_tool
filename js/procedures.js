@@ -226,7 +226,7 @@ const grommet = {
     // zweites Bild: Blick durch das Ohrmikroskop, gerade auf das Trommelfell
     { const O = V(0, 4, 0), cam = new THREE.PerspectiveCamera(34, 1, 0.0006, 0.2);
       cam.position.copy(O).add(V(-a * 0.07, 0.2, 1).normalize().multiplyScalar(0.0168)); cam.up.set(0, 1, 0); cam.lookAt(O.clone().add(V(0, 0.0001, -0.0006)));
-      R.scene.position.copy(O); let keep = null;
+      R.scene.position.copy(O); let keep = null; P.O = O;
       P.inset = { camera: cam, target: O.clone(), caption: "scopeView",
         before: () => { keep = [R.rig.position.clone(), R.rig.quaternion.clone()]; R.rig.position.copy(O).add(V(0, 0, P.vib || 0)); R.rig.quaternion.identity(); R.scene.visible = true; },
         after: () => { R.rig.position.copy(keep[0]); R.rig.quaternion.copy(keep[1]); R.scene.visible = false; } }; }
@@ -245,21 +245,21 @@ const grommet = {
     for (const k of ["MALLEUS", "INCUS", "STAPES"]) P.parts[k].mesh.position.set(0, 0, 0);
     P.parts.COCHLEA.mat.emissive.setHex(0); P.parts.TUBE.mat.color.copy(P.parts.TUBE.base);
     ctx.viewer.setGeometry(P.parts.TUBE, tubeGeometry(P.s, 0));
-    ctx.viewer.inset = null;
+    ctx.viewer.inset = null; document.body.classList.remove("dark");
     disposeCommon(ctx);
   },
   vis(ctx, step) {
     const S = ctx.side, ear = ids(ctx.viewer, /^External ear$/);
     const more = { X_AIRWAY: "ghost" };
     // beim Eingriff schaut man schräg in den Gehörgang: Ohrmuschel und Gangwand werden durchsichtig
-    if (step === 2) { for (const id of ear) more[id] = "glass"; more[`X_CANAL_${S}`] = "soft"; }
     return peel(ctx, [...ear, ...["CANAL", "TYMP", "TUBE", "MALLEUS", "INCUS", "STAPES", "COCHLEA", "CANALS", "NERVE", "TORUS"].map((k) => `X_${k}_${S}`)], more);
   },
   view(ctx, step) {
     const { F, s, E } = ctx.P;
     const dir = F.nrm.clone().add(V(s * 0.05, 0.1, 0));
     if (step === 0) return { target: F.P(0.027, 1.5800), dir, distance: 0.135 };
-    if (step === 2) return { target: E.M(-0.001, -0.0004), dir: F.d.clone().multiplyScalar(-1).addScaledVector(F.nrm, 0.8).add(V(0, 0.28, 0)), distance: 0.046 };
+    // der Eingriff selbst: das große Bild ist der Blick durch das Ohrmikroskop
+    if (step === 2) return { target: ctx.P.O.clone().add(V(0, 0.0002, 0)), dir: V(-ctx.P.a * 0.05, 0.2, 1), distance: 0.025 };
     return { target: F.P(0.031, 1.5795), dir, distance: step === 3 ? 0.07 : 0.082 };
   },
   labels(ctx, step) {
@@ -273,12 +273,13 @@ const grommet = {
       { at: M(0.0042, -0.0045), key: "fluid", dx: x(120), dy: 130, hot: true }, { at: F.P(0.0462, 1.5728), key: "tubeBlocked", dx: x(-90), dy: 120, hot: true },
       { at: M(0.0003, 0.0034), key: "eardrum", dx: x(110), dy: -120 }, { at: E.malleusHead, key: "ossicles", dx: x(-20), dy: -150 },
     ];
-    if (step === 2) return [
-      { at: spot, key: "incision", dx: x(150), dy: 150, hot: true, when: [0.03, 0.26] },
-      { at: spot, key: "suction", dx: x(150), dy: 150, hot: true, when: [0.26, 0.54] },
-      { at: spot, key: "tubeInsert", dx: x(150), dy: 150, hot: true, when: [0.54, 2] },
-      { at: M(0.0003, 0.0034), key: "eardrum", dx: x(140), dy: -130 }, { at: M(0.0042, -0.0046), key: "fluid", dx: x(-150), dy: 150, when: [0, 0.48] },
-    ];
+    if (step === 2) { const O = ctx.P.O, a = ctx.P.a, R = ctx.P.R, sp = O.clone().add(R.Qp), L = (px, py, pz) => O.clone().add(V(a * px, py, pz)); return [
+      { at: sp, key: "incision", dx: a * 150, dy: 130, hot: true, when: [0.03, 0.26] },
+      { at: sp, key: "suction", dx: a * 150, dy: 130, hot: true, when: [0.26, 0.54] },
+      { at: sp, key: "tubeInsert", dx: a * 150, dy: 130, hot: true, when: [0.54, 2] },
+      { at: L(-0.0026, 0.0012, -0.0008), key: "eardrum", dx: a * -150, dy: -60 }, { at: L(0.0003, 0.0015, -0.0012), key: "ossicles", dx: a * 60, dy: -170 },
+      { at: L(-0.0016, -0.0026, -0.0007), key: "fluid", dx: a * -160, dy: 110, when: [0, 0.46] },
+    ]; }
     return [
       { at: spot, key: "grommet", dx: x(120), dy: 140, hot: true, when: [0, 0.68] }, { at: M(0.0045, 0.002), key: "airIn", dx: x(-150), dy: 150, hot: true, when: [0, 0.68] },
       { at: spot, key: "tubeOut", dx: x(120), dy: 140, hot: true, when: [0.68, 2] },
@@ -343,9 +344,10 @@ const grommet = {
     R.setSlit(cut, gap); R.setDrop(drop);
     R.setEffusion(fluid / 0.86, P.time);
     R.reflex.visible = damp < 0.25; R.reflex.material.opacity = 0.5 * (1 - damp * 4);
-    v.inset = v.fly ? v.inset : P.inset;
-    P.inset.big = step === 2;
-    P.speculum.visible = step === 2;
+    // im Eingriff steht der Aufbau in der Mikroskop-Szene (großes Bild), sonst am Ohr mit kleinem Mikroskopbild
+    const micro = step === 2;
+    v.inset = micro ? null : (v.fly ? v.inset : P.inset);
+    R.scene.visible = micro; P.speculum.visible = false; document.body.classList.toggle("dark", micro);
     if (Math.abs(fluid - P.level) > 0.0015 || (fluid === 0) !== (P.level === 0)) { P.level = fluid; v.setGeometry(P.fluid, P.fluidGeo(Math.max(0.02, fluid))); }
     P.fluid.mesh.visible = fluid > 0.03;
     // Ohrtrompete: geschwollene Schleimhaut schnürt die Engstelle zu
@@ -355,7 +357,8 @@ const grommet = {
     P.sound.strength = busy ? 0 : 1 - 0.55 * damp; P.sound.color(damp > 0.5 ? 0xd9482b : 0x2f7de1); P.sound.update(dt);
     const amp = busy ? 0 : (1 - 0.88 * damp) * 0.00022 * Math.sin(P.time * 22);
     for (const [k, f] of [["MALLEUS", 1], ["INCUS", 0.9], ["STAPES", 0.8]]) P.parts[k].mesh.position.copy(E.F.d).multiplyScalar(amp * f + (k === "STAPES" ? 0 : 0.00028 * damp));
-    P.vib = -amp * 0.8; R.rig.position.copy(P.home.p).addScaledVector(E.n, amp * 0.8);
+    P.vib = -amp * 0.8;
+    if (micro) { R.rig.position.copy(P.O); R.rig.quaternion.identity(); } else { R.rig.position.copy(P.home.p).addScaledVector(E.n, amp * 0.8); R.rig.quaternion.copy(P.home.q); }
     P.parts.COCHLEA.mat.emissive.setRGB(0.05, 0.16, 0.5).multiplyScalar(busy ? 0 : (1 - damp) * (0.5 + 0.5 * Math.sin(P.time * 5)));
     P.air.visible = step === 3 && leave < 0.05; P.air.update(dt);
     P.drain.visible = step === 0 || (step === 3 && pinch < 0.5); P.drain.update(dt);

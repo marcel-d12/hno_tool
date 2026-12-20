@@ -34,3 +34,7 @@ Animation sind eigene vereinfachte Geometrie (`js/extras.js`).
 
 - three.js r170, MIT-Lizenz (`vendor/three/LICENSE`)
 - Anthropic TypeScript SDK, MIT-Lizenz (`vendor/anthropic-sdk-LICENSE`)
+
+## Hautansicht
+
+`models/face.json`: „Infinite, 3D Head Scan“ von Lee Perry-Smith (www.triplegangers.com), Creative Commons Attribution 3.0 Unported, übernommen aus den Beispielen von three.js. Erzeugt mit `scripts/build-face.mjs`.

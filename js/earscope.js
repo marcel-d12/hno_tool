@@ -242,11 +242,18 @@ export function buildEarRig(a) {
       const t = i / rings, z = -0.0002 + 0.024 * t, th2 = j / seg * Math.PI * 2;
       let r = DRUM_R * 1.0 + 0.0002 + 0.0046 * Math.pow(t, 0.85) + 0.00018 * Math.sin(th2 * 3 + t * 9) * t;
       r -= 0.0011 * Math.exp(-Math.pow((t - 0.3) / 0.2, 2)) * Math.max(0, Math.cos(th2 - (a > 0 ? 0 : Math.PI) + 0.5));       // Vorderwand wölbt sich vor
-      pos.push(Math.cos(th2) * r * 0.95, Math.sin(th2) * r, z); cc.copy(c0).lerp(c1, Math.min(1, t * 1.5)); col.push(cc.r, cc.g, cc.b);
+      pos.push(Math.cos(th2) * r * 0.95, Math.sin(th2) * r + 0.2 * Math.max(0, z), z); cc.copy(c0).lerp(c1, Math.min(1, t * 1.5)); col.push(cc.r, cc.g, cc.b);
     }
     for (let i = 0; i < rings; i++) for (let j = 0; j < seg; j++) { const k = i * (seg + 1) + j; idx.push(k, k + 1, k + seg + 1, k + 1, k + seg + 2, k + seg + 1); }
     const cg = new THREE.BufferGeometry(); cg.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); cg.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); cg.setIndex(idx); cg.computeVertexNormals();
     scene.add(new THREE.Mesh(cg, new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.55, clearcoat: 0.25, sheen: 0.5, sheenColor: new THREE.Color(0xffd8c8), side: THREE.DoubleSide }))); }
+  // Ohrtrichter (dunkel eloxiert), durch den Mikroskop und Instrumente in den Gehörgang reichen, und dunkle Umgebung
+  { const pr = [[0.0052, 0.0125], [0.0062, 0.016], [0.0088, 0.024], [0.0128, 0.034], [0.0175, 0.045], [0.0179, 0.045], [0.0131, 0.034], [0.0091, 0.024], [0.0065, 0.016], [0.0055, 0.0125], [0.0052, 0.0125]].map(([r, z]) => new THREE.Vector2(r, z));
+    const sg = new THREE.LatheGeometry(pr, 72); sg.rotateX(Math.PI / 2); const p = sg.attributes.position;
+    for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + 0.2 * p.getZ(i));
+    sg.computeVertexNormals();
+    scene.add(new THREE.Mesh(sg, new THREE.MeshPhysicalMaterial({ color: 0x3a3e44, metalness: 1, roughness: 0.42, envMapIntensity: 0.9, side: THREE.DoubleSide })));
+    scene.add(new THREE.Mesh(new THREE.SphereGeometry(0.09, 24, 16), new THREE.MeshBasicMaterial({ color: 0x0d0707, side: THREE.BackSide, toneMapped: false }))); }
   scene.visible = false;
   return { rig, surf, drum, reflex, tube, tools, scene, setEffusion, setSlit, setDrop, Q, Qp, nQ, rd: tx, ty };
 }

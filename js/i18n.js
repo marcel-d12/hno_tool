@@ -60,7 +60,7 @@ const T = {
   left: ["links", "left", "يسار", "ліворуч", "слева"],
   right: ["rechts", "right", "يمين", "праворуч", "справа"],
   structures: ["Strukturen", "structures", "بنية", "структур", "структур"],
-  credit: ["Anatomie: BodyParts3D, © DBCLS, CC BY 4.0 · Z-Anatomy, CC BY-SA 4.0", "Anatomy: BodyParts3D, © DBCLS, CC BY 4.0 · Z-Anatomy, CC BY-SA 4.0", "التشريح: BodyParts3D, © DBCLS, CC BY 4.0 · Z-Anatomy, CC BY-SA 4.0", "Анатомія: BodyParts3D, © DBCLS, CC BY 4.0 · Z-Anatomy, CC BY-SA 4.0", "Анатомия: BodyParts3D, © DBCLS, CC BY 4.0 · Z-Anatomy, CC BY-SA 4.0"],
+  credit: ["Anatomie: BodyParts3D, © DBCLS, CC BY 4.0 · Z-Anatomy, CC BY-SA 4.0 · Head scan: Lee Perry-Smith, CC BY 3.0", "Anatomy: BodyParts3D, © DBCLS, CC BY 4.0 · Z-Anatomy, CC BY-SA 4.0 · Head scan: Lee Perry-Smith, CC BY 3.0", "التشريح: BodyParts3D, © DBCLS, CC BY 4.0 · Z-Anatomy, CC BY-SA 4.0 · Head scan: Lee Perry-Smith, CC BY 3.0", "Анатомія: BodyParts3D, © DBCLS, CC BY 4.0 · Z-Anatomy, CC BY-SA 4.0 · Head scan: Lee Perry-Smith, CC BY 3.0", "Анатомия: BodyParts3D, © DBCLS, CC BY 4.0 · Z-Anatomy, CC BY-SA 4.0 · Head scan: Lee Perry-Smith, CC BY 3.0"],
 };
 const IDX = { de: 0, en: 1, ar: 2, uk: 3, ru: 4 };
 export const t = (key, lang) => (T[key] ? T[key][IDX[lang] ?? 0] : key);

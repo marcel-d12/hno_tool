@@ -323,6 +323,31 @@ export async function loadReal(url) {
   };
 }
 
+// Gescannter Kopf für die Hautansicht (models/face.json, Lee Perry-Smith, CC BY 3.0). Liefert ein fertiges Netz oder null.
+export const FACE_FIT = { s: 0.040, x: 0, y: 1.546, z: 0.001, rx: 0 };
+export async function loadFace(url) {
+  let d = null;
+  try { const r = await fetch(url + "face.json"); if (r.ok) d = await r.json(); } catch { /* ohne Datei bleibt die Haut des Anatomiemodells */ }
+  if (!d) return null;
+  const buf = (b) => Uint8Array.from(atob(b), (c) => c.charCodeAt(0)).buffer;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(buf(d.pos)), 3)); g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(buf(d.nrm)), 3));
+  g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(buf(d.uv)), 2)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(buf(d.idx)), 1));
+  const tex = (src, srgb) => { const t = new THREE.TextureLoader().load(src); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
+  const m = new THREE.MeshPhysicalMaterial({ map: tex(d.color, true), normalMap: tex(d.normal, false), roughness: 0.58, sheen: 0.35, sheenRoughness: 0.5, sheenColor: new THREE.Color(0xffd9c8), clearcoat: 0.08, clearcoatRoughness: 0.6 });
+  // Hals läuft nach unten gerastert aus, wie beim Anatomiemodell
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uFade = { value: FACE_FADE };
+    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying float vWy;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvWy = (modelMatrix * vec4(position, 1.0)).y;");
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vWy; uniform vec2 uFade;")
+      .replace("#include <clipping_planes_fragment>", "#include <clipping_planes_fragment>\n{ float k = smoothstep(uFade.x, uFade.y, vWy); vec2 q = floor(gl_FragCoord.xy); float dth = fract(52.9829189 * fract(0.06711056 * q.x + 0.00583715 * q.y)); if (k < dth) discard; }");
+  };
+  const mesh = new THREE.Mesh(g, m), F = FACE_FIT;
+  mesh.scale.setScalar(F.s); mesh.position.set(F.x, F.y, F.z); mesh.rotation.x = F.rx; mesh.visible = false;
+  return mesh;
+}
+export const FACE_FADE = new THREE.Vector2(1.47, 1.5);
+
 export function addExtras(viewer, real = () => null) {
   const add = (id, key, group, geometry, tissue, o = {}) => {
     const part = viewer.addPart({ id, name: key, group, geometry, tissue, extra: true, lumen: !!o.lumen, alpha: o.alpha ?? 1, noClip: !!o.noClip });
