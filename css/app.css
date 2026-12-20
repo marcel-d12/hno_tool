@@ -102,6 +102,21 @@ select { padding: 0 12px; font-weight: 600; font-size: 14px; }
 #scope { position: fixed; inset-inline-start: 14px; inset-block-end: 34px; width: 236px; margin: 0; padding: 10px 10px 8px; border-radius: var(--r); overflow: hidden; z-index: 4; border: 1px solid var(--line); box-shadow: var(--shadow); pointer-events: none; }
 #scope[hidden] { display: none; }
 body.dark { background: #0d0707; }
+/* Einstieg in den Blick durchs OP-Mikroskop: erst das Gerät, dann öffnet sich das Okular */
+#eyepiece { position: absolute; inset: 0; pointer-events: none; display: none; overflow: hidden; }
+#eyepiece.run { display: block; animation: epOut 3.4s ease forwards; }
+#eyepiece .iris { position: absolute; left: 50%; top: 50%; width: 0; height: 0; border-radius: 50%; transform: translate(-50%, -50%); box-shadow: 0 0 0 260vmax #080505, inset 0 0 60px 30px #080505; }
+#eyepiece.run .iris { animation: epIris 3.4s cubic-bezier(.5, 0, .2, 1) forwards; }
+#eyepiece .ep-note { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); display: grid; justify-items: center; gap: 8px; color: #ece7df; text-align: center; width: min(420px, 80vw); }
+#eyepiece .ep-note svg { width: 120px; height: auto; }
+#eyepiece .ep-note b { font-size: 20px; }
+#eyepiece .ep-note span { font-size: 14px; opacity: 0.8; }
+#eyepiece.run .ep-note { animation: epNote 3.4s ease forwards; }
+#view.zoomin { animation: epZoom 3.4s cubic-bezier(.5, 0, .2, 1); }
+@keyframes epIris { 0%, 42% { width: 0; height: 0; } 100% { width: 240vmax; height: 240vmax; } }
+@keyframes epNote { 0% { opacity: 0; } 10%, 38% { opacity: 1; } 48%, 100% { opacity: 0; } }
+@keyframes epOut { 0%, 92% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes epZoom { 0%, 42% { transform: scale(0.45); } 100% { transform: scale(1); } }
 body.dark .brand, body.dark #foot { color: #ece7df; }
 #scope .hole { width: 100%; aspect-ratio: 1; border-radius: 50%; box-shadow: 0 0 0 400px #fbfaf7, inset 0 0 0 3px #2a2f35, inset 0 0 18px 6px rgba(0, 0, 0, 0.55); }
 #scope figcaption { position: relative; text-align: center; font-size: 12.5px; font-weight: 700; color: var(--muted); margin-top: 8px; }

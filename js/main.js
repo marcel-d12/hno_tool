@@ -41,6 +41,14 @@ tts.muted = pref.get("mute", "0") === "1";
 readAccessFromHash();
 const viewer = new Viewer($("view"), $("labels"));
 const player = new Player(viewer);
+// Einstieg in den Mikroskopblick (vom Eingriff ausgelöst)
+document.addEventListener("hno:scope", () => {
+  const ep = $("eyepiece"), cv = $("view"), L = state.lang;
+  $("ep-title").textContent = t("scopeIntro", L); $("ep-sub").textContent = t("scopeIntroSub", L);
+  for (const el of [ep, cv]) el.classList.remove("run", "zoomin");
+  void ep.offsetWidth; ep.classList.add("run"); cv.classList.add("zoomin");
+  clearTimeout(ep._t); ep._t = setTimeout(() => { ep.classList.remove("run"); cv.classList.remove("zoomin"); }, 3500);
+});
 viewer.insetEl = $("scope"); viewer.onInset = () => { $("scope-cap").textContent = t((viewer.inset && viewer.inset.caption) || "scopeView", state.lang); layoutStage(); };
 window.__hno = { viewer, player, state, mute: () => { tts.muted = true; } };   // für Tests und zum Ausprobieren in der Konsole
 

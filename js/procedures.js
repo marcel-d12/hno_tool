@@ -3,7 +3,7 @@
 // (Flüssigkeit, Röhrchen, Instrumente, Luft- und Schallteilchen).
 import * as THREE from "three";
 import { NECK_FADE } from "./viewer.js";
-import { buildEarRig, aim, jaw, drumDepth, DRUM_R, tissuePlate } from "./earscope.js";
+import { buildEarRig, aim, jaw, drumDepth, DRUM_R, tissuePlate, profileSection } from "./earscope.js";
 import { ANCHOR, EAR, CONCHA, conchaGeometry, nasalGeometry, airwayGeometry, earFrame, earGeo, tubeGeometry, septumGeometry, oralGeometry, lipGeometry, tympanumGeometry, sinusFill, ostiumGeometry, blob, FACE_CUT, FACE_FIT } from "./extras.js";
 export const EARFIT = [0.011, -0.0106, -0.021];
 
@@ -232,6 +232,13 @@ const grommet = {
     { const O = V(0, 4, 0), cam = new THREE.PerspectiveCamera(34, 1, 0.0006, 0.2);
       cam.position.copy(O).add(V(-a * 0.07, 0.2, 1).normalize().multiplyScalar(0.0168)); cam.up.set(0, 1, 0); cam.lookAt(O.clone().add(V(0, 0.0001, -0.0006)));
       R.scene.position.copy(O); let keep = null; P.O = O;
+      // während des Eingriffs: zweites Bild als Seitenansicht im Schnitt durch die Stelle des Röhrchens
+      P.prof = profileSection(R.Qp.x); R.rig.add(P.prof.group);
+      const pc = new THREE.PerspectiveCamera(30, 1, 0.001, 0.3), pt = O.clone().add(V(R.Qp.x, -0.0008, 0.0028));
+      pc.position.copy(pt).add(V(a * 0.05, 0.003, 0.006)); pc.up.set(0, 1, 0); pc.lookAt(pt);
+      P.profile = { camera: pc, target: pt, caption: "profileView", big: true, background: 0x1a1214,
+        before: () => { R.surf.visible = false; R.scene.visible = false; P.prof.group.visible = true; },
+        after: () => { R.surf.visible = true; R.scene.visible = true; P.prof.group.visible = false; } };
       P.inset = { camera: cam, target: O.clone(), caption: "scopeView",
         before: () => { keep = [R.rig.position.clone(), R.rig.quaternion.clone()]; R.rig.position.copy(O).add(V(0, 0, P.vib || 0)); R.rig.quaternion.identity(); R.scene.visible = true; },
         after: () => { R.rig.position.copy(keep[0]); R.rig.quaternion.copy(keep[1]); R.scene.visible = false; } }; }
@@ -239,7 +246,9 @@ const grommet = {
     P.sound = flow(ctx, new Waves(v.scene, new THREE.CatmullRomCurve3(cl), 11, 0.0029)); P.sound.speed = 0.16;
     P.sound.flare = (u) => 1 + 4.5 * Math.pow(Math.max(0, 1 - u / 0.62), 1.6);        // draußen breite Wellenfronten, die in den Gehörgang einlaufen
     // die Schwingung läuft über Hammer, Amboss und Steigbügel weiter zur Hörschnecke
-    P.chain = flow(ctx, new Flow(v.scene, new THREE.CatmullRomCurve3([E.umbo, E.malleusHead, E.incusBody, E.stapesHead, E.footplate, E.cochC]), 5, 0x2f7de1, 0.00034)); P.chain.speed = 0.55;
+    { const ctr = (k) => { const g = v.parts.get(`X_${k}_${S}`).mesh.geometry; g.computeBoundingBox(); return g.boundingBox.getCenter(V(0, 0, 0)); };
+      const coch = ctr("COCHLEA"), stp = ctr("STAPES");
+      P.chain = flow(ctx, new Flow(v.scene, new THREE.CatmullRomCurve3([E.umbo, E.malleusHead, E.incusBody, stp, stp.clone().lerp(coch, 0.5), coch]), 5, 0x2f7de1, 0.00034)); P.chain.speed = 0.55; }
     P.air = flow(ctx, new Flow(v.scene, new THREE.CatmullRomCurve3([F.P(0.006, 1.5815, 0.0012), F.P(0.018, 1.5808, 0.0014), P.toWorld(R.Qp.clone().addScaledVector(R.nQ, 0.002)), P.toWorld(R.Qp.clone().addScaledVector(R.nQ, -0.002)), E.M(0.0042, 0.001, 0.0012), E.M(0.0046, 0.0044, 0.001)]), 7, 0x12b5a6, 0.00042));
     P.air.speed = 0.22;
     P.drain = flow(ctx, new Flow(v.scene, new THREE.CatmullRomCurve3([E.M(0.006, -0.0036, 0.0006), F.P(0.045, 1.5732, 0.0006), F.P(0.056, 1.569, 0.0006), F.P(0.066, 1.5645, 0.0006)]), 6, 0x12b5a6, 0.00042));
@@ -353,12 +362,19 @@ const grommet = {
       gap = 2.5 * (1 - heal);
     }
     tube.visible = tubeOn;
+    // sobald das Röhrchen im Trommelfell steckt: Loch für den Schaft statt Durchdringen; nach dem Herausfallen schließt es sich
+    const seated = step === 2 ? seg(t, 0.86, 0.9) : step === 3 ? 1 : step === 4 ? 1 - heal : 0;
+    R.setHole(seated > 0.01 ? 0.00079 * seated : 0);
+    if (seated > 0.5) gap = Math.min(gap, 1.2);
     R.setSlit(cut, gap); R.setDrop(drop);
     R.setEffusion(fluid / 0.86, P.time);
     R.reflex.visible = damp < 0.25; R.reflex.material.opacity = 0.5 * (1 - damp * 4);
     // im Eingriff steht der Aufbau in der Mikroskop-Szene (großes Bild), sonst am Ohr mit kleinem Mikroskopbild
     const micro = step === 2;
-    v.inset = micro ? null : (v.fly ? v.inset : P.inset);
+    if (micro && P.shown !== step) document.dispatchEvent(new Event("hno:scope"));
+    P.shown = step;
+    v.inset = micro ? P.profile : (v.fly ? v.inset : P.inset);
+    P.prof.update(fluid / 0.86, seated > 0.01 ? 0.00079 * seated : 0, R.Qp.y);
     R.scene.visible = micro; P.speculum.visible = false; P.plate.visible = !micro;
     if (v.face && !P.faced) { P.faced = true; v.setOverrides(grommet.vis(ctx, step)); }      // der Scan kann erst nach dem Start geladen sein
     if (v.face) { v.faceForce = !micro; v.face.visible = !micro; if (v.face.userData.eyes) v.face.userData.eyes.visible = false; FACE_CUT.uCutC.value.set(P.cutC.x, P.cutC.y, P.cutC.z, 0.045); FACE_CUT.uCutN.value.copy(E.F.nrm);
@@ -774,7 +790,8 @@ export class Player {
     this.proc.update(this.ctx, this.step, 0, 0);
     this.labelSpec = this.proc.labels ? this.proc.labels(this.ctx, this.step) : [];
     this.labelSig = ""; this.secs = (this.proc.secs && this.proc.secs[this.step]) || this.animSeconds;
-    this.labelWait = this.sweep ? 2.3 : 1.5;
+    this.labelWait = this.sweep ? 2.3 : cut && view.cut ? 3.4 : 1.5;
+    this.hold = cut && view.cut ? 2.6 : 0;            // Einstieg ins Mikroskop: Animation wartet, bis sich das Okular geöffnet hat
     this.onLabels && this.onLabels([]);
     this.onStep && this.onStep(this.proc, this.step, this.ctx.side);
   }
@@ -802,7 +819,8 @@ export class Player {
       this._section();
       if (this.sweep.t >= 1) this.sweep = null;
     }
-    if (!this.paused && !this.viewer.fly && !this.sweep) this.t = Math.min(1, this.t + dt / (this.secs || this.animSeconds));
+    if (this.hold > 0) this.hold -= dt;
+    else if (!this.paused && !this.viewer.fly && !this.sweep) this.t = Math.min(1, this.t + dt / (this.secs || this.animSeconds));
     if (this.labelWait > 0) this.labelWait -= dt;
     if (this.labelWait <= 0 && this.onLabels) {
       // Beschriftungen können an einen Zeitabschnitt des Schritts gebunden sein (when: [von, bis])

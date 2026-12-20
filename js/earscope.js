@@ -200,13 +200,18 @@ export function aim(o, tip, dir, back = 0, axis = null, want = null) {
 export function buildEarRig(a) {
   const rig = new THREE.Group(), surf = new THREE.Group(); rig.add(surf);
   const tex = paintDrum(a);
+  // Loch, in dem das Röhrchen sitzt: Trommelfell und Erguss-Schicht werden dort ausgespart (kein Durchdringen)
+  const hole = { uHole: { value: new THREE.Vector3(0, 0, 0) } };
+  const punch = (m) => { m.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, hole);
+    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vLp;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvLp = position.xy;");
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vLp; uniform vec3 uHole;").replace("#include <clipping_planes_fragment>", "#include <clipping_planes_fragment>\nif (uHole.z > 0.0 && length(vLp - uHole.xy) < uHole.z) discard;"); }; return m; };
   const drum = new THREE.Mesh(discGeometry(0), new THREE.MeshPhysicalMaterial({ map: tex, roughness: 0.32, clearcoat: 0.55, clearcoatRoughness: 0.3, sheen: 0.3, sheenColor: new THREE.Color(0xffe6d8), side: THREE.DoubleSide }));
-  surf.add(drum);
+  surf.add(drum); punch(drum.material);
   { const ring = new THREE.TorusGeometry(DRUM_R, 0.0002, 10, 72); ring.scale(0.94, 1, 0.7); surf.add(new THREE.Mesh(ring, new THREE.MeshPhysicalMaterial({ color: 0xe9d9cb, roughness: 0.45, clearcoat: 0.3 }))); }
   // Erguss-Schicht
   const N = 512, cv = document.createElement("canvas"); cv.width = cv.height = N; const c2 = cv.getContext("2d"), etex = new THREE.CanvasTexture(cv); etex.colorSpace = THREE.SRGBColorSpace;
   const eff = new THREE.Mesh(discGeometry(0.00003, 24, 72), new THREE.MeshPhysicalMaterial({ map: etex, transparent: true, roughness: 0.6, clearcoat: 0, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 }));
-  eff.renderOrder = 3; eff.visible = false; surf.add(eff);
+  eff.renderOrder = 3; eff.visible = false; surf.add(eff); punch(eff.material);
   let last = -1, lastT = -1;
   const setEffusion = (level, time) => { drum.material.clearcoat = 0.55 * (1 - 0.9 * Math.min(1, level * 2.5)); drum.material.roughness = 0.32 + 0.4 * Math.min(1, level * 2.5); eff.visible = level > 0.012; if (!eff.visible) { last = -1; return; } if (Math.abs(level - last) < 0.004 && time - lastT < 0.12) return; last = level; lastT = time; paintEffusion(c2, N, level, time, a); etex.needsUpdate = true; };
   // Lichtreflex: heller Keil vom Umbo nach vorn unten
@@ -255,7 +260,9 @@ export function buildEarRig(a) {
     scene.add(new THREE.Mesh(sg, new THREE.MeshPhysicalMaterial({ color: 0x3a3e44, metalness: 1, roughness: 0.42, envMapIntensity: 0.9, side: THREE.DoubleSide })));
     scene.add(new THREE.Mesh(new THREE.SphereGeometry(0.09, 24, 16), new THREE.MeshBasicMaterial({ color: 0x0d0707, side: THREE.BackSide, toneMapped: false }))); }
   scene.visible = false;
-  return { rig, surf, drum, reflex, tube, tools, scene, setEffusion, setSlit, setDrop, Q, Qp, nQ, rd: tx, ty };
+  // r: Radius des Lochs (0 = kein Loch), mittig auf dem Schnitt
+  const setHole = (r) => hole.uHole.value.set(Qp.x, Qp.y, r);
+  return { rig, surf, drum, reflex, tube, tools, scene, setEffusion, setSlit, setDrop, setHole, Q, Qp, nQ, rd: tx, ty };
 }
 
 // ---- Gewebeschnitt hinter dem Ohr (wie im Lehrbuchbild): Haut, Fett, Knorpel, Schläfenbein mit Warzenfortsatz-Zellen ----------
@@ -311,4 +318,42 @@ export function tissuePlate(P, off = -0.0056) {
   const geo = new THREE.BufferGeometry(), cs = [[U0, Y0], [U1, Y0], [U1, Y1], [U0, Y1]].map(([u, y]) => P(u, y, off));
   geo.setAttribute("position", new THREE.Float32BufferAttribute(cs.flatMap((p) => [p.x, p.y, p.z]), 3)); geo.setAttribute("uv", new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2)); geo.setIndex([0, 1, 2, 0, 2, 3]); geo.computeVertexNormals();
   return new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85, alphaHash: true, side: THREE.DoubleSide }));
+}
+
+// ---- Seitenansicht im Schnitt (zweites Bild während des Eingriffs) ---------------------------------------------
+// Schnitt senkrecht zum Trommelfell durch die Stelle des Röhrchens (x = x0): Trommelfell als Band, Gehörgangswände,
+// knöcherne Innenwand der Paukenhöhle und der Erguss dazwischen. Gezeichnet in der Ebene (u = y, v = z).
+export function profileSection(x0) {
+  const g = new THREE.Group(), R = DRUM_R, Ry = Math.sqrt(Math.max(0, R * R - x0 * x0)) * 0.995;
+  g.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(0, 1, 0), V(0, 0, 1), V(1, 0, 0))); g.position.x = x0;
+  const zD = (y) => -drumDepth(Math.hypot(x0, y));
+  const mat = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.75, side: THREE.DoubleSide, ...o });
+  const shape = (pts) => { const s = new THREE.Shape(); pts.forEach(([u, v], i) => (i ? s.lineTo(u, v) : s.moveTo(u, v))); return new THREE.ShapeGeometry(s); };
+  const add = (geo, m, ro = 0) => { const k = new THREE.Mesh(geo, m); k.renderOrder = ro; g.add(k); return k; };
+  const N = 60, T = 0.00016;
+  // Gehörgangswände außen (Haut über Knochen), Knochenring am Rand, mediale Wand mit Promontorium
+  const wall = (s) => { const y0 = s * Ry, pts = [[y0, 0], [y0 + s * 0.0009, 0.004], [y0 + s * 0.0024, 0.012], [y0 + s * 0.0058, 0.012], [y0 + s * 0.0038, 0.0035], [y0 + s * 0.003, -0.0012], [y0 + s * 0.0006, -0.0006]];
+    add(shape(pts), mat(0xe7dcc4)); add(shape([[y0, 0], [y0 + s * 0.0009, 0.004], [y0 + s * 0.0024, 0.012], [y0 + s * 0.0031, 0.012], [y0 + s * 0.0015, 0.004], [y0 + s * 0.0006, 0.0003]]), mat(0xd99a88), 1); };
+  wall(1); wall(-1);
+  const zM = (y) => -0.0034 + 0.0009 * Math.exp(-Math.pow((y + 0.0004) / 0.0022, 2));
+  { const pts = []; for (let i = 0; i <= N; i++) { const y = -Ry - 0.0006 + (2 * Ry + 0.0012) * i / N; pts.push([y, zM(y)]); } for (let i = N; i >= 0; i--) { const y = -Ry - 0.0006 + (2 * Ry + 0.0012) * i / N; pts.push([y, zM(y) - 0.0022]); }
+    add(shape(pts), mat(0xe7dcc4)); const muc = []; for (let i = 0; i <= N; i++) { const y = -Ry - 0.0006 + (2 * Ry + 0.0012) * i / N; muc.push([y, zM(y) + 0.00012]); } for (let i = N; i >= 0; i--) muc.push([muc[i][0], muc[i][1] - 0.00024]);
+    add(shape(muc), mat(0xd98f86), 1);
+    add(shape([[Ry + 0.0006, 0.0003], [Ry + 0.0006, zM(Ry)], [Ry + 0.0018, zM(Ry) - 0.0005], [Ry + 0.0021, 0.0004]]), mat(0xe7dcc4));
+    add(shape([[-Ry - 0.0006, 0.0003], [-Ry - 0.0006, zM(-Ry)], [-Ry - 0.0018, zM(-Ry) - 0.0005], [-Ry - 0.0021, 0.0004]]), mat(0xe7dcc4)); }
+  // Erguss zwischen Trommelfell und Innenwand bis zur Spiegellinie
+  const fluidM = mat(0xd6a03c, { transparent: true, opacity: 0.82, roughness: 0.3 }), drumM = mat(0xd8c6bb, { roughness: 0.5 });
+  let fluid = null, drum = [], lastL = -1, lastH = -1;
+  const update = (level, hole, hy) => {
+    if (Math.abs(level - lastL) > 0.004 || (level === 0) !== (lastL === 0)) {
+      lastL = level; if (fluid) { g.remove(fluid); fluid.geometry.dispose(); fluid = null; }
+      if (level > 0.01) { const yl = Math.min(Ry, R * (1.84 * level - 0.92)), pts = [];
+        if (yl > -Ry) { for (let i = 0; i <= N; i++) { const y = -Ry + (yl + Ry) * i / N; pts.push([y, zD(y) - T]); } for (let i = N; i >= 0; i--) { const y = -Ry + (yl + Ry) * i / N; pts.push([y, zM(y)]); } fluid = add(shape(pts), fluidM, 2); } } }
+    if (Math.abs(hole - lastH) > 0.00002 || (hole === 0) !== (lastH === 0)) {
+      lastH = hole; for (const m of drum) { g.remove(m); m.geometry.dispose(); } drum = [];
+      const parts = hole > 0 ? [[-Ry, hy - hole], [hy + hole, Ry]] : [[-Ry, Ry]];
+      for (const [a, b] of parts) { if (b - a < 0.00005) continue; const pts = []; for (let i = 0; i <= N; i++) { const y = a + (b - a) * i / N; pts.push([y, zD(y)]); } for (let i = N; i >= 0; i--) { const y = a + (b - a) * i / N; pts.push([y, zD(y) - T]); } drum.push(add(shape(pts), drumM, 3)); } }
+  };
+  update(0, 0, 0); g.visible = false;
+  return { group: g, update };
 }
