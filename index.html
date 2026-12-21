@@ -11,7 +11,7 @@
   <script type="importmap">{ "imports": { "three": "./vendor/three/three.module.min.js", "three/addons/": "./vendor/three/" } }</script>
 </head>
 <body>
-  <div id="stage"><canvas id="view" aria-label="3D"></canvas><div id="eyepiece" aria-hidden="true"><div class="iris"></div><div class="ep-note"><svg viewBox="0 0 160 140" aria-hidden="true"><g fill="none" stroke="#e9e2d8" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8 H86 V30"/><rect x="62" y="30" width="48" height="34" rx="7"/><path d="M76 30 L62 6 M96 30 L84 6"/><path d="M58 4 h12 M80 4 h12"/><path d="M74 64 v14 h24 v-14"/></g><path d="M78 82 L52 136 H120 L94 82 Z" fill="#fff4d6" opacity="0.25"/><ellipse cx="86" cy="134" rx="22" ry="5" fill="#e3a998"/></svg><b id="ep-title"></b><span id="ep-sub"></span></div></div><div id="labels" aria-hidden="true"></div></div>
+  <div id="stage"><canvas id="view" aria-label="3D"></canvas><div id="eyepiece" aria-hidden="true"><div class="iris"></div><div class="ep-note"><svg class="k-micro" viewBox="0 0 160 140" aria-hidden="true"><g fill="none" stroke="#e9e2d8" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8 H86 V30"/><rect x="62" y="30" width="48" height="34" rx="7"/><path d="M76 30 L62 6 M96 30 L84 6"/><path d="M58 4 h12 M80 4 h12"/><path d="M74 64 v14 h24 v-14"/></g><path d="M78 82 L52 136 H120 L94 82 Z" fill="#fff4d6" opacity="0.25"/><ellipse cx="86" cy="134" rx="22" ry="5" fill="#e3a998"/></svg><svg class="k-lamp" viewBox="0 0 160 140" aria-hidden="true"><g fill="none" stroke="#e9e2d8" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M30 70 C30 30 130 30 130 70"/><rect x="62" y="26" width="36" height="22" rx="6"/></g><path d="M66 48 L34 130 H126 L94 48 Z" fill="#fff4d6" opacity="0.22"/></svg><svg class="k-endo" viewBox="0 0 160 140" aria-hidden="true"><g fill="none" stroke="#e9e2d8" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 112 L104 52"/><rect x="104" y="30" width="30" height="24" rx="5" transform="rotate(-35 119 42)"/><path d="M80 70 C88 88 110 96 140 96"/></g><path d="M20 112 L4 134 L40 128 Z" fill="#fff4d6" opacity="0.3"/></svg><b id="ep-title"></b><span id="ep-sub"></span></div></div><div id="labels" aria-hidden="true"></div></div>
 
   <header id="bar">
     <div class="brand"><span class="logo" aria-hidden="true"></span><span id="title">HNO erklärt</span></div>
@@ -50,6 +50,7 @@
 
   <section id="card" hidden aria-live="polite">
     <button type="button" class="icon close" id="close"></button>
+    <button type="button" class="icon fold" id="fold" aria-expanded="true"></button>
     <p id="card-kicker" class="kicker"></p>
     <h1 id="card-title"></h1>
     <p id="card-sub" class="sub"></p>

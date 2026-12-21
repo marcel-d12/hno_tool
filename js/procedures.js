@@ -3,6 +3,13 @@
 // (Flüssigkeit, Röhrchen, Instrumente, Luft- und Schallteilchen).
 import * as THREE from "three";
 import { NECK_FADE } from "./viewer.js";
+import { buildMouth3D, tonsilForceps, grasp, curtainF, MP } from "./mouth3d.js";
+import { buildTonsilView, longScalpel, bipolar, pinch } from "./view-tonsil.js";
+import { rng, mix } from "./painted.js";
+import { buildSeptumView } from "./view-septum.js";
+import { buildSinusView, nasalSuction } from "./view-sinus.js";
+import { buildVocalView, microScissors, snip } from "./view-vocal.js";
+const ANG_OPEN_V = 0.3;
 import { buildEarRig, aim, jaw, drumDepth, DRUM_R, tissuePlate, profileSection } from "./earscope.js";
 import { ANCHOR, EAR, CONCHA, conchaGeometry, nasalGeometry, airwayGeometry, earFrame, earGeo, tubeGeometry, septumGeometry, oralGeometry, lipGeometry, tympanumGeometry, sinusFill, ostiumGeometry, blob, FACE_CUT, FACE_FIT } from "./extras.js";
 export const EARFIT = [0.011, -0.0106, -0.021];
@@ -417,89 +424,96 @@ function openJaw(P, k) {
   m.matrixWorldNeedsUpdate = true;
 }
 const tonsillectomy = {
-  id: "tonsillectomy",
+  id: "tonsillectomy", secs: [8, 10, 34, 12],
   setup(ctx) {
     const v = ctx.viewer, P = {};
     P.tongue = [...v.parts.values()].find((p) => p.name === "Tongue");
-    P.oral = v.parts.get("X_ORAL"); P.open = -1; P.airway = v.parts.get("X_AIRWAY");
     P.jaw = [...v.parts.values()].filter((p) => /^Mandible$|lower .*tooth$|^Gingiva of lower jaw$/.test(p.name));
-    P.lips = helper(ctx, "H_LIPS", lipGeometry(1), "lip");
-    P.t = ["L", "R"].map((S) => v.parts.get("X_TONSIL_" + S));
-    // Stippchen (Beläge) auf den entzündeten Mandeln
-    P.spots = P.t.map((p, i) => {
-      const g = new THREE.Group(), s = i ? -1 : 1;
-      for (const [y, z] of [[0.004, 0.002], [-0.002, 0.004], [0.0005, -0.002], [-0.005, 0.0005], [0.0065, -0.001]]) {
-        const m = new THREE.Mesh(new THREE.SphereGeometry(0.00075, 12, 10), mat(0xf4efcf, { rough: 0.6 }));
-        m.position.set(-s * 0.0052 * Math.sqrt(Math.max(0.05, 1 - (y / 0.0096) ** 2 - (z / 0.0068) ** 2)), y, z); m.scale.set(0.8, 1.1, 1.1); g.add(m);
-      }
-      g.visible = false; p.mesh.add(g); return g;
-    });
-    P.beds = [1, -1].map((s, i) => {
-      const b = helper(ctx, "H_BED" + i, blob(V(0, 0, 0), 0.0024, 0.0088, 0.0062), "ligament");
-      b.mesh.position.copy(ANCHOR.tonsil(s)).add(V(-s * 0.0012, 0, 0.0005)); return b;
-    });
-    P.tool = obj(ctx, forceps(0.13, 0.0008, 0.011)); P.snare = obj(ctx, spatula(0.13, 0.0008)); P.gag = obj(ctx, mouthGag());
-    ctx.P = P;
+    // Schritte 1 bis 3: echter 3D-Mund (Zähne und Zunge des Modells, eigene Lippen, Gaumen, Mandeln) mit gemalten Oberflächen;
+    // dazu der gemalte Querschnitt in Höhe der Mandeln als zweites Bild
+    const T = buildTonsilView(V(0, 5, 0), V(0, 5.4, 0)); P.T = T; obj(ctx, T.S.group);
+    const M = buildMouth3D(); P.M = M; obj(ctx, M.G);
+    P.tool = obj(ctx, tonsilForceps()); P.knife = obj(ctx, longScalpel()); P.diss = obj(ctx, spatula(0.15, 0.0009)); P.bip = obj(ctx, bipolar());
+    { const { cam, target } = T.S.camera(50, 0, -2);
+      P.inset = { camera: cam, target, caption: "tonsilSection", background: 0x1b1316, before: () => { T.S.group.visible = true; M.G.visible = false; }, after: () => { T.S.group.visible = false; M.G.visible = P.mouthOn; } }; }
+    P.open = -1; ctx.P = P;
   },
   dispose(ctx) {
-    const v = ctx.viewer, P = ctx.P;
-    openJaw(P, 0); v.setGeometry(P.oral, oralGeometry(0)); v.setGeometry(P.airway, airwayGeometry());
-    [1, -1].forEach((s, i) => { const p = P.t[i]; p.mesh.remove(P.spots[i]); p.mesh.scale.setScalar(1); p.mesh.position.copy(ANCHOR.tonsil(s)); p.mat.color.copy(p.base); p.manual = false; p.mesh.visible = true; });
+    const P = ctx.P; openJaw(P, 0);
+    ctx.viewer.inset = null; document.body.classList.remove("dark");
+    P.T.B.dispose(); P.T.S.dispose();
     disposeCommon(ctx);
   },
   vis(ctx, step) {
-    const v = ctx.viewer, base = ["X_ORAL", "X_AIRWAY", "X_TONSIL_L", "X_TONSIL_R", "X_ARCH_L", "X_ARCH_R", "X_UVULA", ...ids(v, /^Tongue$/)];
-    // Zähne nur als zarte Kontur zur Orientierung: von der Seite eine Zahnreihe, von vorn nur die Backenzähne
-    if (step === 0) return peel(ctx, base, Object.fromEntries(ids(v, /^Left .*tooth/).map((id) => [id, "ghost"])));
-    // Blick in den geöffneten Mund: Zähne und Zahnfleisch rahmen den Rachen wie beim Blick in den Hals
-    return peel(ctx, [...base, ...ids(v, /tooth$|^Gingiva|^Mandible$|maxilla$/)]);
+    const v = ctx.viewer;
+    if (step === 0) return peel(ctx, ["X_ORAL", "X_AIRWAY", "X_TONSIL_L", "X_TONSIL_R", "X_ARCH_L", "X_ARCH_R", "X_UVULA", ...ids(v, /^Tongue$/)], Object.fromEntries(ids(v, /^Left .*tooth/).map((id) => [id, "ghost"])));
+    // im offenen Mund nur Zähne, Zahnfleisch und Zunge des Modells; alles andere liefert der eigene Mund
+    return peel(ctx, ids(v, /tooth$|^Gingiva|^Tongue$/), { "@bone": "hide", "@skin": "hide", "@ear": "hide" });
   },
   view(ctx, step) {
     if (step === 0) return { section: SAG(0.004), target: V(0, 1.536, 0.03), dir: V(-1, 0.06, 0.22), distance: 0.3 };
-    return { section: null, target: V(0, 1.531, 0.03), dir: V(0, -0.17, 1), distance: step === 2 ? 0.145 : 0.125 };   // leicht von unten, an den oberen Schneidezähnen vorbei
+    return { target: V(0, 1.531, 0.03), dir: V(0, -0.2, 1), distance: step === 2 ? 0.13 : 0.138, cut: true, wide: 1.3 };
   },
   labels(ctx, step) {
-    const T = (s) => ANCHOR.tonsil(s);
+    const T = ANCHOR.tonsil;
     if (step === 0) return [
       { at: V(0.004, 1.5565, 0.05), key: "palate", dx: 60, dy: -130 }, { at: V(0.004, 1.53, 0.04), key: "tongue", dx: 150, dy: 60 },
       { at: V(0.004, 1.5385, 0.0105), key: "uvula", dx: -60, dy: -150 }, { at: T(1).add(V(-0.005, -0.003, 0)), key: "tonsil", dx: -170, dy: -20, hot: true },
       { at: V(0.016, 1.515, 0.0), key: "throat", dx: -150, dy: 60 }, { at: V(0.004, 1.573, 0.055), key: "nasalCavity", dx: 120, dy: -110 },
     ];
-    const base = [{ at: V(0, 1.5385, 0.0115), key: "uvula", dx: 0, dy: -150 }, { at: V(0, 1.512, 0.05), key: "tongue", dx: 0, dy: 150 }];
-    if (step === 1) return [...base, { at: T(-1).add(V(0.004, 0, 0.004)), key: "tonsilSwollen", dx: -190, dy: -40, hot: true }, { at: T(1).add(V(-0.004, 0, 0.004)), key: "tonsilSwollen", dx: 190, dy: -40, hot: true }, { at: V(0, 1.528, 0.0), key: "throatNarrow", dx: 170, dy: 120 }];
-    if (step === 2) return [...base, { at: T(-1).add(V(0.003, 0, 0.004)), key: "tonsilRemove", dx: -190, dy: -40, hot: true }];
-    return [...base, { at: T(-1).add(V(0.001, 0, 0.003)), key: "woundBed", dx: -190, dy: -30, hot: true }, { at: V(0, 1.528, 0.0), key: "throatFree", dx: 170, dy: 120 }];
+    const A = (x, y, z = 0.016) => MP(x, y, z), base = [{ at: A(0, 1, 0.017), key: "uvula", dx: 0, dy: -200 }];
+    if (step === 1) return [...base, { at: A(-11, -2), key: "tonsilSwollen", dx: -210, dy: -30, hot: true }, { at: A(11, -2), key: "tonsilSwollen", dx: 210, dy: -30, hot: true },
+      { at: curtainF(-17, 4), key: "archFront", dx: -170, dy: -120 }, { at: A(3, -9, 0.004), key: "throatBack", dx: 150, dy: 160 }];
+    if (step === 2) return [...base, { at: V(0.006, 1.512, 0.06), key: "tongueBlade", dx: 200, dy: 80 },
+      { at: A(9.5, 1), key: "tonsilGrasp", dx: 210, dy: -60, hot: true, when: [0.02, 0.13] }, { at: curtainF(16.6, 1.6), key: "archIncision", dx: 210, dy: -60, hot: true, when: [0.13, 0.26] },
+      { at: A(13.4, 1, 0.008), key: "tonsilDissect", dx: 210, dy: -60, hot: true, when: [0.26, 0.46] }, { at: A(13.4, -3, 0.007), key: "bleedStop", dx: 210, dy: -60, hot: true, when: [0.46, 0.6] },
+      { at: A(-11, -2), key: "otherSide", dx: -210, dy: -60, hot: true, when: [0.6, 2] }];
+    return [...base, { at: A(-13, -2, 0.008), key: "fibrin", dx: -210, dy: -40, hot: true, when: [0, 0.5] }, { at: A(-13, -2, 0.008), key: "healed", dx: -210, dy: -40, hot: true, when: [0.5, 2] }, { at: A(13, -2, 0.008), key: "woundBed", dx: 210, dy: -40 }];
   },
-  update(ctx, step, t) {
-    const P = ctx.P, v = ctx.viewer;
-    const open = step === 0 ? 0 : step === 1 ? ease(seg(t, 0, 0.22)) : 1;
-    if (Math.abs(open - P.open) > 0.02 || (open === 1) !== (P.open === 1) || (open === 0) !== (P.open === 0)) {
-      if ((open > 0) !== (P.open > 0)) v.setGeometry(P.airway, open ? airwayGeometry(7, 10) : airwayGeometry());
-      P.open = open; openJaw(P, open); v.setGeometry(P.oral, oralGeometry(open)); v.setGeometry(P.lips, lipGeometry(open));
+  update(ctx, step, t, dt) {
+    const P = ctx.P, v = ctx.viewer, T = P.T, st = T.st, M = P.M;
+    const inMouth = step > 0;
+    if (inMouth && !P.wasIn) document.dispatchEvent(new CustomEvent("hno:scope", { detail: { kind: "lamp", title: "lampIntro", sub: "lampIntroSub" } }));
+    P.wasIn = inMouth; document.body.classList.toggle("dark", inMouth);
+    P.mouthOn = inMouth; M.G.visible = inMouth; T.S.group.visible = false;
+    if (v.face) { v.faceForce = false; v.face.visible = !inMouth && v.face.visible; }
+    const open = inMouth ? 1 : 0; if (open !== P.open) { P.open = open; openJaw(P, open); }
+    P.tool.visible = P.knife.visible = P.diss.visible = P.bip.visible = false;
+    P.inT = inMouth ? (P.inT || 0) + dt : 0;
+    v.inset = inMouth && !v.fly && (P.inT > 3.3 || t > 0.06) ? Object.assign(P.inset, { big: step === 2 }) : null;
+    if (!inMouth) return;
+    st.time += dt;
+    st.infl = step === 1 ? seg(t, 0.05, 0.6) : step === 2 ? 1 : 0;
+    st.swell = step === 1 ? seg(t, 0.1, 0.75) : step === 2 ? 1 : 0;
+    st.fibrin = step === 3 ? 1 : 0; st.heal = step === 3 ? seg(t, 0.5, 0.85) : 0; st.spark = null; st.gag = step === 2;
+    for (let i = 0; i < 2; i++) st.side[i] = step === 3 ? { out: 1, cut: 1 } : {};
+    const carry = [null, null];
+    if (step === 2) {
+      const run = (i, a, b) => {
+        const k = (x) => a + (b - a) * x, s = st.side[i], sd = T.sides[i], tt = (x0, x1) => seg(t, k(x0), k(x1));
+        s.pull = tt(0.1, 0.2); s.cut = tt(0.2, 0.38); s.lift = tt(0.42, 0.74); s.out = tt(0.74, 0.86); s.bleed = tt(0.78, 0.82); s.coag = tt(0.86, 0.98);
+        // Weg der gelösten Mandel: aus dem Bett nach vorn, durch die Mundöffnung hinaus
+        if (s.out > 0) { const c = new THREE.CatmullRomCurve3([MP(sd * 9, -4, 0.02), V(sd * 0.006, 1.533, 0.055), V(sd * 0.008, 1.526, 0.1), V(sd * 0.02, 1.49, 0.19)]); carry[i] = c.getPoint(s.out); }
+        if (!(t > k(0) && t < k(1))) return;
+        const from = (dx, dy = 1.45, dz = 0.2) => V(sd * dx, dy, dz);
+        // Fasszange: fasst die Mandel vorn, zieht sie zur Mitte, hält sie beim Ablösen und bringt sie aus dem Mund
+        if (t < k(0.9)) { P.tool.visible = true; const tip = s.out > 0 ? carry[i] : M.tonsilCenter(i);
+          placeRod(P.tool, tip, tip.clone().add(V(sd * 0.03, -0.05, 0.16)), 0.05 * (1 - tt(0, 0.08)) + 0.06 * tt(0.86, 0.9)); grasp(P.tool, t < k(0.08) ? 0 : 1); }
+        // Messer: Schnitt entlang des vorderen Gaumenbogens
+        if (t > k(0.16) && t < k(0.42)) { P.knife.visible = true; const p = T.B.along(T.CUT(sd), Math.max(0.001, s.cut));
+          placeRod(P.knife, curtainF(p[0], p[1]).add(V(0, 0, 0.0005)), from(0.045, 1.46), 0.05 * (1 - tt(0.16, 0.2)) + 0.05 * tt(0.38, 0.42)); }
+        // Dissektor: löst die Mandel samt Kapsel von oben nach unten
+        if (t > k(0.4) && t < k(0.78)) { P.diss.visible = true; const [bx, by] = T.BED(sd), y = by + 7 - 12 * s.lift;
+          placeRod(P.diss, MP(bx - sd * (1.5 + 0.6 * Math.sin(st.time * 9)), y + 0.5 * Math.sin(st.time * 13), 0.009), from(0.05, 1.47), 0.05 * (1 - tt(0.4, 0.44)) + 0.05 * tt(0.74, 0.78)); }
+        // bipolare Pinzette: verödet die Blutpunkte nacheinander
+        if (t > k(0.84)) { P.bip.visible = true; const c = s.coag, j = Math.min(3, Math.floor(c * 4)), bp = M.bp(i, j);
+          placeRod(P.bip, bp, from(0.04, 1.46), 0.05 * (1 - tt(0.84, 0.87)) + 0.05 * tt(0.97, 1)); pinch(P.bip, 0.6 + 0.4 * Math.sin(st.time * 20));
+          if (c > 0 && c < 1 && (c * 4) % 1 > 0.25) st.spark = bp; }
+      };
+      run(0, 0.02, 0.6); run(1, 0.6, 0.97);
     }
-    P.lips.mesh.visible = step > 0;
-    const swell = step === 0 ? 0 : step === 1 ? seg(t, 0.1, 0.75) : 1;
-    P.tool.visible = P.snare.visible = false; P.gag.visible = step === 2;
-    [1, -1].forEach((s, i) => {
-      const p = P.t[i], home = ANCHOR.tonsil(s);
-      const out = step === 2 ? seg(t, 0.12 + i * 0.4, 0.46 + i * 0.4) : step === 3 ? 1 : 0;
-      p.manual = true;
-      p.mesh.scale.setScalar((1 + 0.5 * swell) * (1 - 0.5 * seg(out, 0.25, 1)));
-      p.mat.color.copy(p.base).lerp(new THREE.Color(0xb3202c), swell * 0.85);
-      p.mesh.position.copy(home).add(V(-s * 0.0028 * swell, 0, 0)).lerp(V(s * 0.005, 1.5255, 0.056), ease(clamp01(out * 1.15 - 0.15)));
-      p.mesh.visible = out < 0.98;
-      P.spots[i].visible = swell > 0.5; P.spots[i].scale.setScalar(clamp01((swell - 0.5) * 2));
-      P.beds[i].mesh.visible = out > 0.15;
-      const heal = step === 3 ? seg(t, 0.1, 0.8) : 0;
-      lerpColor(P.beds[i].mat, 0xf1e6b4, 0xd47478, heal);
-      if (step === 2 && out > 0 && out < 1) {
-        P.tool.visible = P.snare.visible = true;
-        // Zange fasst die Mandel, der Dissektor löst sie aus ihrem Bett
-        placeRod(P.tool, p.mesh.position.clone().add(V(-s * 0.003, 0, 0.004)), V(-s * 0.03, 1.47, 0.2)); grip(P.tool, out < 0.08 ? 1 : 0.35);
-        P.snare.visible = out < 0.6;
-        placeRod(P.snare, home.clone().add(V(s * 0.001, 0.006 * Math.cos(out * 14), 0.003)), V(s * 0.05, 1.475, 0.2));
-      }
-    });
+    M.update(st, carry);
+    T.paint();
   },
 };
 
@@ -508,52 +522,77 @@ const tonsillectomy = {
 const airPath = (s, bulge = 0) => new THREE.CatmullRomCurve3([V(s * 0.0066, 1.5655, 0.088), V(s * (0.0066 + bulge), 1.569, 0.072), V(s * (0.0068 + bulge), 1.5705, 0.052), V(s * 0.0066, 1.568, 0.032), V(s * 0.0055, 1.561, 0.016)]);
 const BEND = 0.0066;
 const septoplasty = {
-  id: "septoplasty",
+  id: "septoplasty", secs: [8, 10, 34, 12],
   setup(ctx) {
     const v = ctx.viewer, P = {};
     P.septum = v.parts.get("X_SEPTUM");
     v.setGeometry(v.parts.get("X_AIRWAY"), nasalGeometry());            // nur die Nasenhöhle, ohne Rachen und Luftröhre
     [1, -1].forEach((sd, i) => helper(ctx, "H_INFC" + i, conchaGeometry(sd, CONCHA.inferior), "mucosa"));
     P.air = [1, -1].map((s) => { const f = flow(ctx, new Flow(v.scene, airPath(s), 8, 0x2f7de1, 0.001)); f.speed = 0.3; return f; });
-    P.tool = obj(ctx, spatula(0.1, 0.0007));
-    P.bend = -1; ctx.P = P;
+    // Schritte 1 bis 3: gemalter Schnitt von vorn, dazu die Seitenansicht der Scheidewand
+    const T = buildSeptumView(V(0, 8, 0), V(0, 8.4, 0)); P.T = T; obj(ctx, T.B.group); obj(ctx, T.S.group);
+    { const { cam, target } = T.S.camera(52, 0, 2);
+      P.sec = { camera: cam, target, caption: "septumSide", background: 0x1b1316, before: () => { T.S.group.visible = true; }, after: () => { T.S.group.visible = false; } }; }
+    P.knife = obj(ctx, longScalpel()); P.el = obj(ctx, spatula(0.15, 0.001)); P.fc = obj(ctx, forceps(0.15, 0.0011, 0.011));
+    ctx.P = P;
   },
-  dispose(ctx) { const P = ctx.P; ctx.viewer.setGeometry(ctx.viewer.parts.get("X_AIRWAY"), airwayGeometry()); ctx.viewer.setGeometry(P.septum, septumGeometry(0)); P.septum.mat.color.copy(P.septum.base); disposeCommon(ctx); },
+  dispose(ctx) { const P = ctx.P; ctx.viewer.inset = null; document.body.classList.remove("dark"); ctx.viewer.setGeometry(ctx.viewer.parts.get("X_AIRWAY"), airwayGeometry()); ctx.viewer.setGeometry(P.septum, septumGeometry(0)); P.septum.mat.color.copy(P.septum.base); P.T.B.dispose(); P.T.S.dispose(); disposeCommon(ctx); },
   vis(ctx) {
     return peel(ctx, ["X_AIRWAY", "X_SEPTUM", "X_MIDCONCHA_L", "X_MIDCONCHA_R", "X_MAXSINUS_L", "X_MAXSINUS_R"], { "@nose": "ghost" });
   },
   view(ctx, step) {
-    if (step === 0) return { section: null, target: V(0, 1.577, 0.052), dir: V(0.1, 0.16, 1), distance: 0.2 };
-    return { section: null, target: V(0, 1.5745, 0.05), dir: V(0.1, 0.16, 1), distance: 0.125 };   // von vorn: die Biegung zur Seite ist direkt zu sehen
+    if (step === 0) return { target: V(0, 1.577, 0.052), dir: V(0.1, 0.16, 1), distance: 0.2 };
+    return { target: ctx.P.T.B.at(0, 0), dir: V(0, 0, 1), distance: 0.12, cut: true };
   },
   labels(ctx, step) {
-    const z = 0.052;
-    const base = [{ at: V(-0.0095, 1.5695, z), key: "concha", dx: -170, dy: 110 }, { at: V(-0.0285, 1.5745, z), key: "maxSinus", dx: -160, dy: -20 }];
-    if (step === 0) return [{ at: V(0, 1.5835, z), key: "septum", dx: 30, dy: -170, hot: true }, ...base, { at: V(0.0055, 1.5665, z), key: "airway", dx: 170, dy: 100 }, { at: V(0.03, 1.598, z), key: "orbit", dx: 150, dy: -60 }];
-    if (step === 1) return [{ at: V(BEND * 0.95, 1.5715, z), key: "septumBent", dx: 60, dy: -180, hot: true }, { at: V(0.0105, 1.566, z), key: "narrow", dx: 180, dy: 90, hot: true }, ...base];
-    if (step === 2) return [{ at: V(BEND * 0.5, 1.5715, z), key: "septumFix", dx: 60, dy: -180, hot: true }, ...base];
-    return [{ at: V(0, 1.5835, z), key: "septumStraight", dx: 30, dy: -170, hot: true }, { at: V(0.0055, 1.5665, z), key: "airFree", dx: 170, dy: 100 }, ...base];
+    if (step === 0) { const z = 0.052; return [{ at: V(0, 1.5835, z), key: "septum", dx: 30, dy: -170, hot: true }, { at: V(-0.0095, 1.5695, z), key: "concha", dx: -170, dy: 110 }, { at: V(-0.0285, 1.5745, z), key: "maxSinus", dx: -160, dy: -20 }, { at: V(0.0055, 1.5665, z), key: "airway", dx: 170, dy: 100 }, { at: V(0.03, 1.598, z), key: "orbit", dx: 150, dy: -60 }]; }
+    const T = ctx.P.T, B = T.B, sp = (y, dx = 0) => B.at(T.DEV * T.bump(y) * (step === 3 ? 0 : 1) + dx, y);
+    const base = [{ at: B.at(-12, -12), key: "concha", dx: -170, dy: 120 }];
+    if (step === 1) return [{ at: sp(-3), key: "septumBent", dx: 190, dy: -150, hot: true }, { at: B.at(10, -6), key: "narrow", dx: 190, dy: 120, hot: true, when: [0.4, 2] }, { at: sp(16, 0.8), key: "mucosa", dx: -130, dy: -170 }, { at: sp(18), key: "cartilage", dx: 140, dy: -170 }, ...base];
+    if (step === 2) return [
+      { at: sp(-19), key: "septumIncision", dx: 190, dy: 90, hot: true, when: [0.02, 0.14] }, { at: sp(-2, 2.2), key: "mucosaLift", dx: 200, dy: -130, hot: true, when: [0.14, 0.36] },
+      { at: sp(-3), key: "crookedOut", dx: 200, dy: -130, hot: true, when: [0.36, 0.52] }, { at: B.at(0, -3), key: "straightBack", dx: 200, dy: -130, hot: true, when: [0.52, 0.64] },
+      { at: B.at(1.6, 2), key: "layBack", dx: 200, dy: -130, hot: true, when: [0.64, 0.86] }, { at: B.at(3.2, -6), key: "splints", dx: 200, dy: 120, hot: true, when: [0.86, 2] }, ...base];
+    return [{ at: B.at(0, 14), key: "septumStraight", dx: 40, dy: -190, hot: true }, { at: B.at(3.2, -6), key: "splints", dx: 200, dy: 120, when: [0, 0.5] }, { at: B.at(7, -6), key: "airBoth", dx: 200, dy: 120, hot: true, when: [0.5, 2] }, ...base];
   },
   update(ctx, step, t, dt) {
-    const P = ctx.P;
-    const bend = step === 0 ? 0 : step === 1 ? seg(t, 0.1, 0.7) : step === 2 ? 1 - seg(t, 0.35, 0.85) : 0;
-    if (Math.abs(bend - P.bend) > 0.004) {
-      P.bend = bend; ctx.viewer.setGeometry(P.septum, septumGeometry(BEND * bend));
-      P.air[0].curve = airPath(1, BEND * 0.45 * bend);
+    const P = ctx.P, v = ctx.viewer, T = P.T, st = T.st;
+    const painted = step > 0;
+    if (painted && step === 2 && P.shownStep !== 2) document.dispatchEvent(new CustomEvent("hno:scope", { detail: { kind: "lamp", title: "septumIntro", sub: "septumIntroSub" } }));
+    P.shownStep = step; document.body.classList.toggle("dark", painted);
+    T.B.group.visible = painted; T.S.group.visible = false; P.knife.visible = P.el.visible = P.fc.visible = false;
+    P.inT = painted ? (P.inT || 0) + dt : 0;
+    v.inset = painted ? (!v.fly && (P.inT > (step === 2 ? 3.3 : 1.2) || t > 0.06) ? Object.assign(P.sec, { big: step === 2 }) : null) : null;
+    // 3D-Übersicht (Schritt 0): gerade Scheidewand, Luft auf beiden Seiten
+    if (P.bend !== 0) { P.bend = 0; v.setGeometry(P.septum, septumGeometry(0)); P.air[0].curve = airPath(1, 0); }
+    P.air.forEach((f) => { f.visible = !painted; f.update(dt); });
+    if (!painted) return;
+    st.time += dt;
+    const S0 = { devCore: 0, devMuc: 0, lift: 0, removed: 0, reinsert: 0, suture: 0, splint: 0, cut: 0, red: 0, narrow: 0 };
+    Object.assign(st, S0);
+    if (step === 1) { const b = seg(t, 0.08, 0.6); st.devCore = st.devMuc = b; st.narrow = b; st.red = 0.4 * b; }
+    if (step === 2) {
+      st.cut = seg(t, 0.03, 0.13); st.lift = seg(t, 0.15, 0.34) * (1 - seg(t, 0.64, 0.76));
+      st.removed = t > 0.45 ? 1 : 0; st.devCore = st.removed ? 0 : 1; st.reinsert = seg(t, 0.52, 0.62);
+      st.devMuc = 1 - seg(t, 0.64, 0.76); st.narrow = st.devMuc; st.suture = seg(t, 0.78, 0.84); st.splint = seg(t, 0.87, 0.95); st.red = 0.4;
+      const B = T.B, from = (dx, dy = -80) => B.at(dx * 2.2, dy, 70);
+      if (t > 0.02 && t < 0.15) { P.knife.visible = true; placeRod(P.knife, B.at(T.mucAt(-19) + 2.4, -19 + 3 * st.cut, 1), from(22), 0.06 * (1 - seg(t, 0.02, 0.05)) + 0.06 * seg(t, 0.12, 0.15)); }
+      if (t > 0.14 && t < 0.38) { P.el.visible = true; const sd = t < 0.25 ? 1 : -1, y = -14 + 26 * ((t * 7) % 1);
+        placeRod(P.el, B.at(T.mucAt(y) + sd * 1.6, y, 0.6), from(sd * 20), 0.06 * (1 - seg(t, 0.14, 0.17)) + 0.06 * seg(t, 0.35, 0.38)); }
+      if (t > 0.36 && t < 0.64) { P.fc.visible = true; const carry = seg(t, 0.45, 0.5) * (1 - seg(t, 0.52, 0.58));
+        placeRod(P.fc, B.at(t < 0.5 ? T.DEV * T.bump(-3) : 0, -3, 1 + 40 * carry), from(14), 0.06 * (1 - seg(t, 0.36, 0.4)) + 0.06 * seg(t, 0.6, 0.64)); grip(P.fc, t < 0.42 ? 1 : 0.2); }
+      if (t > 0.76 && t < 0.97) { P.fc.visible = true; const y = t < 0.86 ? (t < 0.81 ? -8 : 2) : -2;
+        placeRod(P.fc, B.at(t < 0.86 ? 0.4 : 3.1, y, 1), from(16), 0.06 * (1 - seg(t, 0.76, 0.79)) + 0.06 * seg(t, 0.94, 0.97)); grip(P.fc, 0.15); }
     }
-    lerpColor(P.septum.mat, 0xdc8f8c, 0xd0503f, bend * 0.6);
-    // linke Seite des Patienten wird eng
-    P.air[0].speed = 0.3 * (1 - 0.78 * bend); P.air[0].reach = 1 - 0.62 * bend; P.air[0].color(bend > 0.4 ? 0xd9482b : 0x2f7de1);
-    P.air.forEach((f) => f.update(dt));
-    P.tool.visible = step === 2 && t > 0.05 && t < 0.92;
-    if (P.tool.visible) placeRod(P.tool, V(BEND * bend + 0.0016, 1.5715 + 0.006 * Math.sin(t * 16), 0.055), V(0.012, 1.535, 0.2), 0.03 * (1 - seg(t, 0.05, 0.3)) + 0.04 * seg(t, 0.82, 0.92));
+    if (step === 3) { st.splint = 1 - seg(t, 0.35, 0.55); st.suture = 1 - seg(t, 0.35, 0.55); }
+    T.paint();
   },
 };
 
 // ---------------------------------------------------------------------------
 // 4. Nasennebenhöhlen (FESS)
 const fess = {
-  id: "fess", sided: true,
+  id: "fess", sided: true, secs: [8, 10, 32, 10],
   setup(ctx) {
     const v = ctx.viewer, s = sideOf(ctx.side), S = ctx.side, P = { s };
     const c = ANCHOR.maxSinus(s), os = ANCHOR.maxOstium(s);
@@ -597,13 +636,18 @@ const fess = {
       P.inset = { camera: cam, target: tgt, caption: "endoView", background: 0x120506,
         before: () => { G.visible = true; P.eTool.visible = !!P.eToolOn; },
         after: () => { G.visible = false; P.eTool.visible = false; } }; }
+    // Schritte 1 bis 3: gemalter Blick durch das Endoskop, dazu ein Schnitt von vorn
+    { const T = buildSinusView(V(0, 7, 0), V(0, 7.4, 0), s); P.T = T; obj(ctx, T.B.group); obj(ctx, T.S.group);
+      const { cam, target } = T.S.camera(56, 0, -1);
+      P.sec = { camera: cam, target, caption: "sinusSection", background: 0x1b1316, before: () => { T.S.group.visible = true; }, after: () => { T.S.group.visible = false; } };
+      P.pf = obj(ctx, forceps(0.15, 0.0012, 0.011)); P.pe = obj(ctx, spatula(0.15, 0.001)); P.ps = obj(ctx, nasalSuction()); }
     ctx.P = P;
   },
   dispose(ctx) {
     const P = ctx.P;
     ctx.viewer.setGeometry(ctx.viewer.parts.get("X_AIRWAY"), airwayGeometry());
     ctx.viewer.setGeometry(P.ost, ostiumGeometry(P.s)); P.sinus.mat.color.copy(P.sinus.base);
-    ctx.viewer.inset = null;
+    ctx.viewer.inset = null; document.body.classList.remove("dark"); P.T.B.dispose(); P.T.S.dispose();
     disposeCommon(ctx);
   },
   vis(ctx) {
@@ -613,17 +657,51 @@ const fess = {
   view(ctx, step) {
     const s = ctx.P.s;
     if (step === 0) return { section: COR(0.05), target: V(s * 0.012, 1.582, 0.05), dir: V(s * 0.12, 0.12, 1), distance: 0.2 };
-    return { section: COR(0.05), target: V(s * 0.019, 1.5805, 0.05), dir: V(s * 0.1, 0.1, 1), distance: step === 2 ? 0.095 : 0.11 };
+    return { target: ctx.P.T.B.at(0, 0), dir: V(0, 0, 1), distance: 0.128, cut: true };
   },
   labels(ctx, step) {
     const { s, c, os } = ctx.P, z = 0.05, x = (px) => s * px;
     const base = [{ at: V(s * 0.0095, 1.5695, z), key: "concha", dx: x(-150), dy: 140 }, { at: V(s * 0.031, 1.6, z), key: "orbit", dx: x(120), dy: -120 }];
     if (step === 0) return [{ at: c.clone().add(V(s * 0.003, 0.002, 0)), key: "maxSinus", dx: x(170), dy: 60, hot: true }, { at: os, key: "ostium", dx: x(-40), dy: -200, hot: true }, { at: ANCHOR.ethmoid(s), key: "ethmoid", dx: x(-170), dy: -110 }, { at: V(0, 1.5835, 0.052), key: "septum", dx: x(-170), dy: 20 }, ...base];
+    const B = ctx.P.T.B, L = s, O2 = ctx.P.T.OST, U = ctx.P.T.UNC, mt = B.at(-L * 6, 0), sep = B.at(-L * 24, 10), dir = (px) => L * px;
+    if (step === 1) return [{ at: B.at(U[0], U[1] + 4), key: "ostiumBlocked", dx: dir(190), dy: -110, hot: true }, { at: B.at(L * 6.5, -10), key: "pusOut", dx: dir(170), dy: 120, hot: true, when: [0.4, 2] },
+      { at: mt, key: "turbMiddle", dx: dir(-150), dy: -150 }, { at: sep, key: "septumWall", dx: dir(-120), dy: -170 }, { at: B.at(-L * 4, -22), key: "concha", dx: dir(-150), dy: 110 }];
+    if (step === 2) return [{ at: mt, key: "turbPush", dx: dir(-170), dy: -150, hot: true, when: [0.04, 0.2] },
+      { at: B.at(U[0], U[1] + 5), key: "uncinate", dx: dir(190), dy: -120, hot: true, when: [0.2, 0.3] }, { at: B.at(U[0], U[1] + 2), key: "uncRemove", dx: dir(190), dy: -120, hot: true, when: [0.3, 0.46] },
+      { at: B.at(O2[0], O2[1]), key: "ostiumWiden", dx: dir(190), dy: -120, hot: true, when: [0.46, 0.7] }, { at: B.at(O2[0], O2[1] - 3), key: "suctionNose", dx: dir(190), dy: 120, hot: true, when: [0.7, 2] },
+      { at: B.at(-L * 4, -22), key: "concha", dx: dir(-150), dy: 110 }];
+    if (step === 3) return [{ at: B.at(O2[0], O2[1]), key: "ostiumWide", dx: dir(190), dy: -110, hot: true }, { at: B.at(O2[0] + L * 1, O2[1] - 2), key: "sinusFree", dx: dir(170), dy: 120, hot: true }, { at: mt, key: "turbMiddle", dx: dir(-150), dy: -150 }];
     if (step === 1) return [{ at: os, key: "ostiumBlocked", dx: x(-80), dy: -190, hot: true }, { at: c.clone().add(V(s * 0.002, -0.006, 0)), key: "secretion", dx: x(170), dy: 90, hot: true }, ...base];
     if (step === 2) return [{ at: os, key: "ostiumWiden", dx: x(-80), dy: -190, hot: true }, { at: V(s * 0.009, 1.576, 0.058), key: "endoscope", dx: x(-170), dy: 150 }, { at: c.clone().add(V(s * 0.002, -0.006, 0)), key: "secretion", dx: x(170), dy: 90 }];
     return [{ at: os, key: "ostiumWide", dx: x(-80), dy: -190, hot: true }, { at: c.clone().add(V(s * 0.003, 0.002, 0)), key: "sinusFree", dx: x(170), dy: 60, hot: true }, ...base];
   },
   update(ctx, step, t, dt) {
+    const P = ctx.P, v = ctx.viewer, T = P.T, st = T.st, L = P.s;
+    fess.update3d(ctx, 0, 0, dt);
+    const painted = step > 0;
+    if (painted && P.shownStep !== step && (step <= 2 || !P.wasPainted))
+      document.dispatchEvent(new CustomEvent("hno:scope", { detail: { kind: "endo", title: "noseEndoIntro", sub: step === 2 ? "fessIntroSub" : "noseEndoSub" } }));
+    P.shownStep = step; P.wasPainted = painted; document.body.classList.toggle("dark", painted);
+    T.B.group.visible = painted; T.S.group.visible = false; P.pf.visible = P.pe.visible = P.ps.visible = false;
+    P.inT = painted ? (P.inT || 0) + dt : 0;
+    v.inset = painted ? (!v.fly && (P.inT > 3.3 || t > 0.08) ? Object.assign(P.sec, { big: step === 2 }) : null) : null;
+    if (!painted) return;
+    st.time += dt;
+    if (step === 1) { st.swell = seg(t, 0.05, 0.4); st.ill = seg(t, 0.05, 0.4); st.block = st.ill; st.fluid = seg(t, 0.3, 0.9) * 0.6; st.pus = seg(t, 0.45, 0.8); st.medial = 0; st.unc = 1; st.ost = 0; st.wide = 0; st.clear = 0; st.flowOut = 0; }
+    if (step === 2) {
+      st.swell = 1 - 0.5 * seg(t, 0.8, 1); st.ill = 1; st.medial = seg(t, 0.06, 0.18); st.unc = 1 - seg(t, 0.32, 0.46); st.ost = seg(t, 0.36, 0.46); st.wide = seg(t, 0.5, 0.68);
+      st.block = 1 - seg(t, 0.36, 0.46); st.pus = 1 - seg(t, 0.72, 0.86); st.fluid = 0.6 * (1 - seg(t, 0.7, 0.92)); st.flowOut = t > 0.68 && t < 0.92 ? 1 : 0; st.clear = seg(t, 0.82, 0.96);
+      const B = T.B, from = (dx) => B.at(L * dx, -46, 100), O2 = T.OST, U = T.UNC;
+      if (t > 0.03 && t < 0.22) { P.pe.visible = true; placeRod(P.pe, B.at(-L * (5 + 3.5 * st.medial) + L * 6.5, 2, 1), from(-10), 0.06 * (1 - seg(t, 0.03, 0.07)) + 0.06 * seg(t, 0.18, 0.22)); }
+      if (t > 0.24 && t < 0.7) { P.pf.visible = true;
+        const tip = t < 0.48 ? B.at(U[0], U[1] + 12 * Math.max(0.1, st.unc) - 6, 1) : B.at(O2[0] + L * (4 + 2 * st.wide) * Math.cos(t * 30), O2[1] + 3 * Math.sin(t * 30), 1);
+        placeRod(P.pf, tip, from(22), 0.06 * (1 - seg(t, 0.24, 0.3)) + 0.06 * seg(t, 0.64, 0.7)); grip(P.pf, 0.5 + 0.5 * Math.sin(st.time * 7)); }
+      if (t > 0.7 && t < 0.94) { P.ps.visible = true; placeRod(P.ps, B.at(O2[0] - L * 2, O2[1] - 3 + 2 * Math.sin(st.time * 3), 1), from(16), 0.06 * (1 - seg(t, 0.7, 0.75)) + 0.06 * seg(t, 0.9, 0.94)); }
+    }
+    if (step === 3) { st.swell = 0; st.ill = 1 - seg(t, 0.1, 0.6); st.block = 0; st.fluid = 0; st.pus = 0; st.medial = 0.3; st.unc = 0; st.ost = 1; st.wide = 1; st.clear = 1; st.flowOut = 0; }
+    T.paint();
+  },
+  update3d(ctx, step, t, dt) {
     const P = ctx.P, s = P.s, v = ctx.viewer;
     v.inset = v.fly ? v.inset : step > 0 ? P.inset : null;
     const block = step === 0 ? 0 : step === 1 ? seg(t, 0.05, 0.4) : step === 2 ? 1 - seg(t, 0.32, 0.58) : 0;
@@ -660,94 +738,79 @@ const fess = {
 // 5. Stimmlippen (Mikrolaryngoskopie)
 const AX = { n: V(0, -1, 0), p: V(0, 1.4885, 0) };                  // unterer Teil bleibt, Blick von oben
 const vocal = {
-  id: "vocal",
+  id: "vocal", secs: [8, 12, 30, 12],
   setup(ctx) {
     const v = ctx.viewer, P = {};
     P.f = ["L", "R"].map((S) => v.parts.get("X_VF_" + S));
     v.setGeometry(v.parts.get("X_AIRWAY"), airwayGeometry(7, 15));      // nur Rachen, Kehlkopf und Luftröhre
-    // Polyp: breitbasig aufsitzendes, glasig-rötliches Knötchen mit unregelmäßiger Oberfläche und feinen Gefäßen
-    P.polyp = new THREE.Group();
-    { const m = new THREE.MeshPhysicalMaterial({ color: 0xd9606a, roughness: 0.12, clearcoat: 1, transparent: true, opacity: 0.93, sheen: 0.4 });
-      P.polyp.add(new THREE.Mesh(blob(V(0, 0, 0), 0.00135, 0.00095, 0.0017, 0.05), m));
-      const base = blob(V(-0.0007, -0.0002, 0), 0.0011, 0.0007, 0.0021, 0.1); P.polyp.add(new THREE.Mesh(base, new THREE.MeshPhysicalMaterial({ color: 0xe9b9b0, roughness: 0.25, clearcoat: 0.8 })));
-      for (const [a0, z0] of [[0.5, -0.0006], [1.1, 0.0004], [1.9, -0.0001]]) {
-        const pts = [0, 1, 2, 3].map((i) => V(0.00138 * Math.cos(a0 + i * 0.28) - 0.0002, 0.00098 * Math.sin(a0 + i * 0.28), z0 + i * 0.00028));
-        P.polyp.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 8, 0.00006, 5), new THREE.MeshBasicMaterial({ color: 0x8e1420 })));
-      } }
-    P.polyp.position.set(0.0006, 0.0002, -0.0058); P.polyp.visible = false; P.f[0].mesh.add(P.polyp);
-    // Laryngoskop-Rohr: der Blick des Operateurs durch das Metallrohr auf die Stimmlippen
-    { const ax = V(0, 1, 0.42).normalize(), g = new THREE.CylinderGeometry(0.0128, 0.0136, 0.022, 48, 1, true); g.translate(0, 0.011, 0);
-      P.scopeTube = obj(ctx, new THREE.Mesh(g, mat(0xdde3e8, { rough: 0.28 })));
-      P.scopeTube.quaternion.copy(quatY(ax)); P.scopeAxis = ax; }
-    // rosa Schleimhauttrichter des Kehlkopfs rund um die Stimmlippen
-    { const g = new THREE.LatheGeometry([[0.0088, -0.0004], [0.0098, 0.003], [0.0118, 0.008], [0.0142, 0.013]].map(([r, h]) => new THREE.Vector2(r, h)), 48); g.scale(1, 1, 1.22);
-      P.collar = obj(ctx, new THREE.Mesh(g, mat(0xd47478, { rough: 0.3 }))); P.collar.position.set(0, 1.4834, 0.0064); }
-    P.tool = obj(ctx, forceps(0.13, 0.00045, 0.004)); P.tool2 = obj(ctx, forceps(0.13, 0.00045, 0.004));
     P.air = flow(ctx, new Flow(v.scene, new THREE.CatmullRomCurve3([V(0.0005, 1.515, 0.004), V(0.0005, 1.5, 0.0045), V(0.0005, 1.489, 0.0068), V(0.0005, 1.479, 0.0055), V(0.0005, 1.462, 0.0035), V(0.0005, 1.452, 0.003)]), 8, 0x2f7de1, 0.0007));
     P.air.speed = 0.3;
-    P.depth = obj(ctx, new THREE.Mesh(new THREE.CircleGeometry(0.011, 32), new THREE.MeshBasicMaterial({ color: 0x4a2226, toneMapped: false })));
-    P.depth.rotation.x = -Math.PI / 2; P.depth.position.set(0, 1.4755, 0.005);
-    // zweites Bild im ersten Schritt: der Blick von oben auf die Stimmlippen, wie ihn die Ärztin durch das Laryngoskop hat
-    { const T = V(0, 1.4885, 0.0066), cam = new THREE.PerspectiveCamera(31, 1, 0.002, 0.3);
-      cam.position.copy(T).addScaledVector(V(0, 1, 0.42).normalize(), 0.046); cam.up.set(0, 0, -1); cam.lookAt(T);
-      const keepOn = new Set(["X_VF_L", "X_VF_R", ...ids(v, /^Thyroid cartilage$|Cricoid|arytenoid cartilage|^Trachea$/)]);
-      let keep = null;
-      P.inset = { camera: cam, target: T, caption: "laryngoView", background: 0x1c0d0e,
-        before: () => { keep = []; for (const p of v.parts.values()) if (!keepOn.has(p.id) && p.mesh.visible) { keep.push(p.mesh); p.mesh.visible = false; }
-          for (const w of P.air.items) if (w.visible) { keep.push(w); w.visible = false; }
-          P.collar.visible = P.depth.visible = true; },
-        after: () => { for (const m of keep) m.visible = true; P.collar.visible = P.depth.visible = false; } }; }
+    // Schritte 1 bis 3: gemalter Blick von oben auf die Stimmlippen (Spiegelung, dann OP-Mikroskop), dazu ein Schnitt durch die Stimmlippen
+    const T = buildVocalView(V(0, 6, 0), V(0, 6.4, 0)); P.T = T; obj(ctx, T.B.group); obj(ctx, T.S.group);
+    { const { cam, target } = T.S.camera(48, 0, -1);
+      P.inset = { camera: cam, target, caption: "foldSection", background: 0x1b1316, before: () => { T.S.group.visible = true; }, after: () => { T.S.group.visible = false; } }; }
+    P.tool = obj(ctx, forceps(0.2, 0.0012, 0.009)); P.sc = obj(ctx, microScissors());
     P.time = 0; ctx.P = P;
   },
-  dispose(ctx) { const P = ctx.P; ctx.viewer.inset = null; ctx.viewer.setGeometry(ctx.viewer.parts.get("X_AIRWAY"), airwayGeometry()); P.f[0].mesh.remove(P.polyp); P.f.forEach((p) => { p.mesh.rotation.y = 0; }); disposeCommon(ctx); },
-  vis(ctx, step) {
+  dispose(ctx) { const P = ctx.P; ctx.viewer.inset = null; document.body.classList.remove("dark"); ctx.viewer.setGeometry(ctx.viewer.parts.get("X_AIRWAY"), airwayGeometry()); P.f.forEach((p) => { p.mesh.rotation.y = 0; }); P.T.B.dispose(); P.T.S.dispose(); disposeCommon(ctx); },
+  vis(ctx) {
     const v = ctx.viewer;
-    if (step === 0) return peel(ctx, ["X_AIRWAY", "X_VF_L", "X_VF_R", ...ids(v, /^Tongue$|^Trachea$|Epiglottis$|Cricoid|arytenoid cartilage|Hyoid bone|epiglottic ligament/)], Object.fromEntries(ids(v, /^Thyroid cartilage$|thyrohyoid|cricothyroid/).map((id) => [id, "ghost"])));
-    // von oben: rosa Schleimhaut des Kehlkopfs um die perlmuttfarbenen Stimmlippen
-    return peel(ctx, ["X_VF_L", "X_VF_R", ...ids(v, /^Thyroid cartilage$|Cricoid|arytenoid cartilage|^Trachea$/)]);
+    return peel(ctx, ["X_AIRWAY", "X_VF_L", "X_VF_R", ...ids(v, /^Tongue$|^Trachea$|Epiglottis$|Cricoid|arytenoid cartilage|Hyoid bone|epiglottic ligament/)], Object.fromEntries(ids(v, /^Thyroid cartilage$|thyrohyoid|cricothyroid/).map((id) => [id, "ghost"])));
   },
   view(ctx, step) {
     if (step === 0) return { section: SAG(0.0008), target: V(0, 1.497, 0.012), dir: V(-1, 0.08, 0.22), distance: 0.2 };
-    return { section: AX, target: V(0, 1.4885, 0.0066), dir: V(0, 1, 0.42), distance: 0.08 };
+    return { target: ctx.P.T.B.at(0, 0), dir: V(0, 0, 1), distance: 0.122, cut: true };
   },
   labels(ctx, step) {
     if (step === 0) return [
       { at: V(0.001, 1.512, 0.0125), key: "epiglottis", dx: 150, dy: -110 }, { at: V(0.003, 1.4815, 0.007), key: "vocalFold", dx: -170, dy: -30, hot: true },
       { at: V(0.001, 1.462, 0.003), key: "trachea", dx: -150, dy: 60 }, { at: V(0.001, 1.53, 0.04), key: "tongue", dx: 130, dy: -90 }, { at: V(0.001, 1.488, 0.019), key: "larynx", dx: 170, dy: 60 },
     ];
-    const y = 1.4885;
-    const base = [{ at: V(-0.0028, 1.4828, 0.007), key: "vocalFold", dx: -180, dy: -60 }, { at: V(0, 1.47, 0.0055), key: "trachea", dx: 0, dy: 185 }, { at: V(0.013, y, 0.016), key: "thyroid", dx: 170, dy: -120 }];
-    if (step === 1) return [{ at: V(0.001, 1.4832, 0.0087), key: "polyp", dx: 180, dy: -40, hot: true }, ...base, { at: V(0, 1.4828, 0.003), key: "gap", dx: 170, dy: 110, hot: true }];
-    if (step === 2) return [{ at: V(0.001, 1.4832, 0.0087), key: "polypRemove", dx: 180, dy: -40, hot: true }, ...base];
-    return [{ at: V(0.0012, 1.4828, 0.0075), key: "foldSmooth", dx: 60, dy: -170, hot: true }, ...base];
+    const T = ctx.P.T, B = T.B, fp = (sd, u, a) => { const p = T.foldPoint(sd, u, a); return B.at(p[0], p[1]); };
+    const base = [{ at: fp(1, 0.55, 0.2), key: "vocalFold", dx: 190, dy: -40 }, { at: B.at(15, 4), key: "falseFold", dx: 170, dy: -120 }];
+    if (step === 1) return [...base, { at: fp(-1, T.PU, 0.15).add(V(0.003, 0, 0)), key: "polyp", dx: -190, dy: -40, hot: true }, { at: B.at(0, -6), key: "gap", dx: -170, dy: 150, hot: true, when: [0.45, 2] }];
+    if (step === 2) return [{ at: B.at(0, -12), key: "breathTube", dx: 170, dy: 130 }, { at: fp(1, 0.55, T.ANG_SURG), key: "vocalFold", dx: 190, dy: -40 },
+      { at: fp(-1, T.PU, T.ANG_SURG).add(V(0.003, 0, 0)), key: "polypGrasp", dx: -200, dy: -60, hot: true, when: [0.06, 0.3] },
+      { at: fp(-1, T.PU, T.ANG_SURG).add(V(0.002, 0, 0)), key: "polypCut", dx: -200, dy: -60, hot: true, when: [0.3, 0.62] },
+      { at: fp(-1, T.PU, T.ANG_SURG), key: "foldSmooth", dx: -200, dy: -60, hot: true, when: [0.68, 2] }];
+    return [...base, { at: fp(-1, T.PU, 0.15), key: "foldSmooth", dx: -200, dy: -40, hot: true }];
   },
   update(ctx, step, t, dt) {
-    const P = ctx.P; P.time += dt;
-    ctx.viewer.inset = ctx.viewer.fly ? ctx.viewer.inset : step === 0 ? P.inset : null;
-    // Zyklus: atmen (offen) und sprechen (geschlossen, schwingend)
+    const P = ctx.P, v = ctx.viewer, T = P.T, st = T.st; P.time += dt;
+    const painted = step > 0;
+    if (painted && P.shownStep !== step && (step === 1 || step === 2 || !P.wasPainted))
+      document.dispatchEvent(new CustomEvent("hno:scope", { detail: step === 2 ? { kind: "micro", title: "scopeIntro", sub: "laryngoIntroSub" } : { kind: "endo", title: "endoIntro", sub: "endoIntroSub" } }));
+    P.shownStep = step; P.wasPainted = painted; document.body.classList.toggle("dark", painted);
+    T.B.group.visible = painted; T.S.group.visible = false; P.tool.visible = P.sc.visible = false;
+    P.inT = painted ? (P.inT || 0) + dt : 0;
+    v.inset = painted && !v.fly && (P.inT > 3.3 || t > 0.08) ? Object.assign(P.inset, { big: step === 2 }) : null;
+    // 3D-Übersicht: Atmen und Sprechen
     const cyc = (P.time % 6) / 6;
     let open = cyc < 0.42 ? 1 : cyc < 0.52 ? 1 - ease((cyc - 0.42) / 0.1) : cyc < 0.9 ? 0 : ease((cyc - 0.9) / 0.1);
-    const speaking = open < 0.05;
-    let gap = 0, polyp = 0, vib = 1;
-    if (step === 1) { polyp = seg(t, 0.05, 0.5); gap = 0.085 * polyp; vib = 1 - 0.55 * polyp; }
-    if (step === 2) { polyp = 1 - seg(t, 0.55, 0.75); open = 1; }
-    P.polyp.visible = polyp > 0.02; P.polyp.scale.setScalar(Math.max(0.02, polyp));
-    P.collar.visible = step > 0;
-    P.scopeTube.visible = step === 2;
-    P.scopeTube.position.copy(V(0, 1.4885, 0.0066)).addScaledVector(P.scopeAxis, 0.012 + 0.06 * (1 - ease(seg(t, 0, 0.1))) + 0.06 * ease(seg(t, 0.93, 1)));
-    const wob = speaking && step !== 2 ? 0.014 * vib * Math.sin(P.time * 55) : 0;
-    const irregular = step === 1 && speaking ? 0.012 * Math.sin(P.time * 31) : 0;
-    P.f[0].mesh.rotation.y = -(0.36 * open + gap + Math.max(0, wob + irregular));
-    P.f[1].mesh.rotation.y = 0.36 * open + gap + Math.max(0, wob);
-    P.air.visible = step === 0; P.air.update(dt); P.depth.visible = step > 0;
-    P.tool.visible = P.tool2.visible = step === 2 && t > 0.08 && t < 0.92;
-    if (P.tool.visible) {
-      const target = V(0.0014, 1.4836, 0.0087), from = V(0.006, 1.62, 0.085);
-      const back = 0.03 * (1 - seg(t, 0.08, 0.36)) + 0.04 * seg(t, 0.78, 0.92);
-      grip(P.tool, t < 0.4 ? 1 : 0.1); grip(P.tool2, 0.5 + 0.5 * Math.sin(t * 40));
-      placeRod(P.tool, target, from, back);
-      placeRod(P.tool2, target.clone().add(V(-0.0016, 0.0004, -0.0006)), from.clone().add(V(-0.02, 0, 0)), back + 0.0012 * (1 + Math.sin(t * 40)));
+    if (!painted) {
+      const wob = open < 0.05 ? 0.014 * Math.sin(P.time * 55) : 0;
+      P.f[0].mesh.rotation.y = -(0.36 * open + Math.max(0, wob)); P.f[1].mesh.rotation.y = 0.36 * open + Math.max(0, wob);
+      P.air.visible = true; P.air.update(dt); return;
     }
+    P.air.visible = false; P.air.update(dt);
+    st.time = P.time;
+    if (step === 2) {
+      // in Narkose: Stimmlippen ruhig, leicht geöffnet um den Beatmungsschlauch
+      st.tube = 1; st.ang = T.ANG_SURG; st.vib = 0; st.open = 0.45;
+      st.polyp = 1; st.pull = seg(t, 0.2, 0.3) * (1 - seg(t, 0.56, 0.62)); st.cut = seg(t, 0.33, 0.55); st.gone = seg(t, 0.56, 0.68); st.raw = seg(t, 0.56, 0.6) * (1 - 0.6 * seg(t, 0.75, 1));
+      const B = T.B, pp = T.polypPos();
+      if (t > 0.06 && t < 0.78) { P.tool.visible = true;
+        const away = 0.06 * (1 - seg(t, 0.06, 0.18)) + 0.08 * seg(t, 0.62, 0.78);
+        placeRod(P.tool, B.at(pp[0] + 0.6, pp[1] + 1.2, 1.5), B.at(-26, -60, 100), away); grip(P.tool, t < 0.18 ? 1 : 0.1); }
+      if (t > 0.28 && t < 0.62) { P.sc.visible = true; const base = T.foldPoint(-1, T.PU, st.ang);
+        placeRod(P.sc, B.at(base[0] + 1.4, base[1] - 0.8 + 1.6 * st.cut, 1.2), B.at(24, -62, 100), 0.06 * (1 - seg(t, 0.28, 0.33)) + 0.06 * seg(t, 0.56, 0.62)); snip(P.sc, 0.5 + 0.5 * Math.sin(P.time * 9)); }
+    } else {
+      // wach: Atmen (offen) und Sprechen (geschlossen, schwingend); mit Polyp bleibt beim Sprechen ein Spalt
+      st.tube = 0; st.polyp = step === 1 ? seg(t, 0.05, 0.45) : 0; st.pull = st.cut = st.gone = 0; st.raw = step === 3 ? 0.4 * (1 - seg(t, 0.1, 0.6)) : 0;
+      const shut = 0.008 + 0.05 * st.polyp;
+      st.ang = shut + (ANG_OPEN_V - shut) * open; st.vib = open < 0.05 ? 1 : 0; st.open = open;
+    }
+    T.paint();
   },
 };
 
@@ -788,7 +851,7 @@ export class Player {
     // Wechsel in eine eigene Szene (z. B. Blick durchs Mikroskop) oder zurück: harter Schnitt mit kurzer Überblendung statt Kameraflug
     const cut = !!view.cut !== !!this.wasCut; this.wasCut = !!view.cut;
     if (cut) { const el = v.canvas; el.style.transition = "none"; el.style.opacity = "0"; requestAnimationFrame(() => requestAnimationFrame(() => { el.style.transition = "opacity 0.6s ease"; el.style.opacity = "1"; })); }
-    v.flyTo({ target: view.target, dir: view.dir, distance: view.distance * v.narrowFactor(), duration: cut ? 0.02 : 1.7 });
+    v.flyTo({ target: view.target, dir: view.dir, distance: view.distance * v.narrowFactor() ** (view.wide || 1), duration: cut ? 0.02 : 1.7 });
     this.proc.update(this.ctx, this.step, 0, 0);
     this.labelSpec = this.proc.labels ? this.proc.labels(this.ctx, this.step) : [];
     this.labelSig = ""; this.secs = (this.proc.secs && this.proc.secs[this.step]) || this.animSeconds;

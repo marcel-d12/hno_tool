@@ -61,6 +61,41 @@ const L = {
   incision: { p: ["Kleiner Schnitt ins Trommelfell", "Tiny cut in the eardrum", "شق صغير في طبلة الأذن", "Маленький розріз у барабанній перетинці", "Маленький разрез в барабанной перепонке"], m: ["Parazentese", "Myringotomy"] },
   suction: { p: ["Flüssigkeit wird abgesaugt", "Fluid is suctioned out", "يُشفط السائل", "Рідину відсмоктують", "Жидкость отсасывают"], m: ["Absaugen des Ergusses", "Aspiration of the effusion"] },
   tubeInsert: { p: ["Röhrchen wird eingesetzt", "The tube is placed", "يوضع الأنبوب", "Встановлюють трубочку", "Устанавливают трубочку"], m: ["Einlage des Paukenröhrchens", "Tympanostomy tube insertion"] },
+  // Mandeln: Blick in den Mund
+  tonsilGrasp: { p: ["Zange fasst die Mandel", "Forceps grasp the tonsil", "ملقط يمسك اللوزة", "Щипці захоплюють мигдалик", "Щипцы захватывают миндалину"], m: ["Fassen mit der Tonsillenfasszange", "Grasping with tonsil forceps"] },
+  archIncision: { p: ["Schnitt am Gaumenbogen", "Cut along the palatal arch", "شق على طول القوس الحنكي", "Розріз уздовж піднебінної дужки", "Разрез вдоль нёбной дужки"], m: ["Inzision am vorderen Gaumenbogen", "Incision along the anterior pillar"] },
+  tonsilDissect: { p: ["Mandel wird samt Kapsel abgelöst", "Tonsil is peeled off with its capsule", "تُفصل اللوزة مع محفظتها", "Мигдалик відділяють разом із капсулою", "Миндалину отделяют вместе с капсулой"], m: ["Extrakapsuläre Dissektion", "Extracapsular dissection"] },
+  bleedStop: { p: ["Kleine Blutungen werden verödet", "Small bleeds are sealed", "يُكوى النزف البسيط", "Дрібні кровотечі припікають", "Мелкие кровотечения прижигают"], m: ["Bipolare Koagulation", "Bipolar coagulation"] },
+  otherSide: { p: ["Dann die andere Seite", "Then the other side", "ثم الجهة الأخرى", "Потім інший бік", "Затем другая сторона"], m: ["Gegenseite", "Contralateral side"] },
+  fibrin: { p: ["Weißer Belag: normal beim Heilen", "White coating: normal while healing", "طبقة بيضاء: طبيعية أثناء الالتئام", "Білий наліт: нормально під час загоєння", "Белый налёт: норма при заживлении"], m: ["Fibrinbelag", "Fibrin coating"] },
+  healed: { p: ["Nach 2 bis 3 Wochen verheilt", "Healed after 2 to 3 weeks", "تلتئم بعد 2 إلى 3 أسابيع", "Загоюється за 2–3 тижні", "Заживает за 2–3 недели"], m: ["Abgeheilte Tonsillenloge", "Healed tonsillar fossa"] },
+  archFront: { p: ["Gaumenbogen", "Palatal arch", "القوس الحنكي", "Піднебінна дужка", "Нёбная дужка"], m: ["Arcus palatoglossus", "Palatoglossal arch"] },
+  throatBack: { p: ["Rachenhinterwand", "Back wall of the throat", "الجدار الخلفي للبلعوم", "Задня стінка глотки", "Задняя стенка глотки"], m: ["Pharynxhinterwand", "Posterior pharyngeal wall"] },
+  tongueBlade: { p: ["Spatel hält die Zunge unten", "Blade holds the tongue down", "خافض يثبت اللسان", "Шпатель притискає язик", "Шпатель прижимает язык"], m: ["Mundsperrer mit Zungenspatel", "Mouth gag with tongue blade"] },
+  // Stimmlippen: Blick durch das Laryngoskop
+  polypGrasp: { p: ["Feine Zange fasst den Polypen", "Fine forceps grasp the polyp", "ملقط دقيق يمسك السليلة", "Тонкі щипці захоплюють поліп", "Тонкие щипцы захватывают полип"], m: ["Fassen mit der Mikrozange", "Grasping with microforceps"] },
+  polypCut: { p: ["Mikroschere schneidet ihn ab", "Micro-scissors cut it off", "مقص دقيق يقطعها", "Мікроножиці відрізають його", "Микроножницы отрезают его"], m: ["Abtragung mit der Mikroschere", "Excision with micro-scissors"] },
+  breathTube: { p: ["Beatmungsschlauch (Narkose)", "Breathing tube (anaesthesia)", "أنبوب التنفس (تخدير)", "Дихальна трубка (наркоз)", "Дыхательная трубка (наркоз)"], m: ["Mikrolaryngealtubus", "Microlaryngeal tube"] },
+  falseFold: { p: ["Taschenfalte", "False vocal fold", "الطية الدهليزية", "Шлуночкова складка", "Вестибулярная складка"], m: ["Plica vestibularis", "Vestibular fold"] },
+  muscleSafe: { p: ["Muskel bleibt unberührt", "The muscle is left untouched", "تبقى العضلة سليمة", "М’яз не зачіпають", "Мышцу не затрагивают"], m: ["M. vocalis geschont", "Vocalis muscle preserved"] },
+  // Nebenhöhlen: Blick durch das Endoskop
+  turbMiddle: { p: ["Mittlere Nasenmuschel", "Middle turbinate", "القرين الأنفي الأوسط", "Середня носова раковина", "Средняя носовая раковина"], m: ["Concha nasalis media", "Middle turbinate"] },
+  uncinate: { p: ["Knochenplättchen vor der Öffnung", "Thin bone plate in front of the opening", "صفيحة عظمية رقيقة أمام الفتحة", "Тонка кісткова пластинка перед отвором", "Тонкая костная пластинка перед отверстием"], m: ["Processus uncinatus", "Uncinate process"] },
+  uncRemove: { p: ["Plättchen wird entfernt", "The plate is removed", "تُزال الصفيحة", "Пластинку видаляють", "Пластинку удаляют"], m: ["Uncinektomie", "Uncinectomy"] },
+  turbPush: { p: ["Muschel wird sanft zur Seite gedrückt", "Turbinate is gently pushed aside", "يُدفع القرين برفق جانباً", "Раковину обережно відсувають", "Раковину аккуратно отодвигают"], m: ["Medialisierung der mittleren Muschel", "Medialisation of the middle turbinate"] },
+  pusOut: { p: ["Eitriges Sekret läuft aus", "Pus drains out", "يخرج إفراز قيحي", "Витікає гнійний секрет", "Вытекает гнойный секрет"], m: ["Pus im mittleren Nasengang", "Pus in the middle meatus"] },
+  suctionNose: { p: ["Sekret wird abgesaugt", "Mucus is suctioned", "تُشفط الإفرازات", "Секрет відсмоктують", "Секрет отсасывают"], m: ["Absaugen", "Suction"] },
+  septumWall: { p: ["Nasenscheidewand", "Nasal septum", "الحاجز الأنفي", "Носова перегородка", "Носовая перегородка"], m: ["Septum nasi", "Nasal septum"] },
+  // Nasenscheidewand
+  septumIncision: { p: ["Schnitt innen im Naseneingang", "Cut inside the nostril", "شق داخل فتحة الأنف", "Розріз усередині ніздрі", "Разрез внутри ноздри"], m: ["Hemitransfixionsschnitt", "Hemitransfixion incision"] },
+  mucosaLift: { p: ["Schleimhaut wird vom Knorpel gelöst", "Lining is lifted off the cartilage", "تُفصل البطانة عن الغضروف", "Слизову відшаровують від хряща", "Слизистую отслаивают от хряща"], m: ["Elevation des Mukoperichondriums", "Elevation of the mucoperichondrium"] },
+  crookedOut: { p: ["Verbogenes Stück wird entnommen", "The bent piece is taken out", "تُنزع القطعة المنحنية", "Вигнутий фрагмент видаляють", "Искривлённый фрагмент удаляют"], m: ["Resektion der Deviation", "Resection of the deviated part"] },
+  straightBack: { p: ["Begradigt wieder eingesetzt", "Put back in straight", "تُعاد مستقيمة", "Повертають рівним", "Возвращают ровным"], m: ["Reimplantation des begradigten Knorpels", "Reinsertion of straightened cartilage"] },
+  layBack: { p: ["Schleimhaut wird zurückgelegt und genäht", "Lining is laid back and stitched", "تُعاد البطانة وتُخاط", "Слизову повертають і зшивають", "Слизистую возвращают и сшивают"], m: ["Readaptation, Durchstichnähte", "Readaptation, quilting sutures"] },
+  splints: { p: ["Weiche Schienen für einige Tage", "Soft splints for a few days", "جبائر طرية لبضعة أيام", "М’які шини на кілька днів", "Мягкие шины на несколько дней"], m: ["Septumschienen", "Septal splints"] },
+  cartilage: { p: ["Knorpel", "Cartilage", "غضروف", "Хрящ", "Хрящ"], m: ["Cartilago septi nasi", "Septal cartilage"] },
+  mucosa: { p: ["Schleimhaut", "Lining (mucosa)", "البطانة المخاطية", "Слизова оболонка", "Слизистая оболочка"], m: ["Mukoperichondrium", "Mucoperichondrium"] },
+  airBoth: { p: ["Luft strömt auf beiden Seiten", "Air flows on both sides", "يتدفق الهواء من الجهتين", "Повітря проходить з обох боків", "Воздух проходит с обеих сторон"] },
 };
 const IDX = { de: 0, en: 1, ar: 2, uk: 3, ru: 4 };
 export function labelText(key, lang, level) {
