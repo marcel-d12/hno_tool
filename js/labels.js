@@ -86,6 +86,16 @@ const L = {
   pusOut: { p: ["Eitriges Sekret läuft aus", "Pus drains out", "يخرج إفراز قيحي", "Витікає гнійний секрет", "Вытекает гнойный секрет"], m: ["Pus im mittleren Nasengang", "Pus in the middle meatus"] },
   suctionNose: { p: ["Sekret wird abgesaugt", "Mucus is suctioned", "تُشفط الإفرازات", "Секрет відсмоктують", "Секрет отсасывают"], m: ["Absaugen", "Suction"] },
   septumWall: { p: ["Nasenscheidewand", "Nasal septum", "الحاجز الأنفي", "Носова перегородка", "Носовая перегородка"], m: ["Septum nasi", "Nasal septum"] },
+  // Nasenscheidewand
+  septumIncision: { p: ["Schnitt innen im Naseneingang", "Cut inside the nostril", "شق داخل فتحة الأنف", "Розріз усередині ніздрі", "Разрез внутри ноздри"], m: ["Hemitransfixionsschnitt", "Hemitransfixion incision"] },
+  mucosaLift: { p: ["Schleimhaut wird vom Knorpel gelöst", "Lining is lifted off the cartilage", "تُفصل البطانة عن الغضروف", "Слизову відшаровують від хряща", "Слизистую отслаивают от хряща"], m: ["Elevation des Mukoperichondriums", "Elevation of the mucoperichondrium"] },
+  crookedOut: { p: ["Verbogenes Stück wird entnommen", "The bent piece is taken out", "تُنزع القطعة المنحنية", "Вигнутий фрагмент видаляють", "Искривлённый фрагмент удаляют"], m: ["Resektion der Deviation", "Resection of the deviated part"] },
+  straightBack: { p: ["Begradigt wieder eingesetzt", "Put back in straight", "تُعاد مستقيمة", "Повертають рівним", "Возвращают ровным"], m: ["Reimplantation des begradigten Knorpels", "Reinsertion of straightened cartilage"] },
+  layBack: { p: ["Schleimhaut wird zurückgelegt und genäht", "Lining is laid back and stitched", "تُعاد البطانة وتُخاط", "Слизову повертають і зшивають", "Слизистую возвращают и сшивают"], m: ["Readaptation, Durchstichnähte", "Readaptation, quilting sutures"] },
+  splints: { p: ["Weiche Schienen für einige Tage", "Soft splints for a few days", "جبائر طرية لبضعة أيام", "М’які шини на кілька днів", "Мягкие шины на несколько дней"], m: ["Septumschienen", "Septal splints"] },
+  cartilage: { p: ["Knorpel", "Cartilage", "غضروف", "Хрящ", "Хрящ"], m: ["Cartilago septi nasi", "Septal cartilage"] },
+  mucosa: { p: ["Schleimhaut", "Lining (mucosa)", "البطانة المخاطية", "Слизова оболонка", "Слизистая оболочка"], m: ["Mukoperichondrium", "Mucoperichondrium"] },
+  airBoth: { p: ["Luft strömt auf beiden Seiten", "Air flows on both sides", "يتدفق الهواء من الجهتين", "Повітря проходить з обох боків", "Воздух проходит с обеих сторон"] },
 };
 const IDX = { de: 0, en: 1, ar: 2, uk: 3, ru: 4 };
 export function labelText(key, lang, level) {
