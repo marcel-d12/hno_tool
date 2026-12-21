@@ -72,6 +72,12 @@ const L = {
   archFront: { p: ["Gaumenbogen", "Palatal arch", "القوس الحنكي", "Піднебінна дужка", "Нёбная дужка"], m: ["Arcus palatoglossus", "Palatoglossal arch"] },
   throatBack: { p: ["Rachenhinterwand", "Back wall of the throat", "الجدار الخلفي للبلعوم", "Задня стінка глотки", "Задняя стенка глотки"], m: ["Pharynxhinterwand", "Posterior pharyngeal wall"] },
   tongueBlade: { p: ["Spatel hält die Zunge unten", "Blade holds the tongue down", "خافض يثبت اللسان", "Шпатель притискає язик", "Шпатель прижимает язык"], m: ["Mundsperrer mit Zungenspatel", "Mouth gag with tongue blade"] },
+  // Stimmlippen: Blick durch das Laryngoskop
+  polypGrasp: { p: ["Feine Zange fasst den Polypen", "Fine forceps grasp the polyp", "ملقط دقيق يمسك السليلة", "Тонкі щипці захоплюють поліп", "Тонкие щипцы захватывают полип"], m: ["Fassen mit der Mikrozange", "Grasping with microforceps"] },
+  polypCut: { p: ["Mikroschere schneidet ihn ab", "Micro-scissors cut it off", "مقص دقيق يقطعها", "Мікроножиці відрізають його", "Микроножницы отрезают его"], m: ["Abtragung mit der Mikroschere", "Excision with micro-scissors"] },
+  breathTube: { p: ["Beatmungsschlauch (Narkose)", "Breathing tube (anaesthesia)", "أنبوب التنفس (تخدير)", "Дихальна трубка (наркоз)", "Дыхательная трубка (наркоз)"], m: ["Mikrolaryngealtubus", "Microlaryngeal tube"] },
+  falseFold: { p: ["Taschenfalte", "False vocal fold", "الطية الدهليزية", "Шлуночкова складка", "Вестибулярная складка"], m: ["Plica vestibularis", "Vestibular fold"] },
+  muscleSafe: { p: ["Muskel bleibt unberührt", "The muscle is left untouched", "تبقى العضلة سليمة", "М’яз не зачіпають", "Мышцу не затрагивают"], m: ["M. vocalis geschont", "Vocalis muscle preserved"] },
 };
 const IDX = { de: 0, en: 1, ar: 2, uk: 3, ru: 4 };
 export function labelText(key, lang, level) {
