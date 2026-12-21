@@ -3,18 +3,18 @@
 import * as THREE from "three";
 import { Paper, Board, rng, rgb, lerpC, mix, clamp01 } from "./painted.js";
 
-const K = 12;                                         // Pixel je mm
-const W = 128, H = 80;                                // Bildgröße in mm
+export const K = 12;                                         // Pixel je mm
+export const W = 128, H = 80;                                // Bildgröße in mm
 // Mundöffnung (vom Mundsperrer aufgehalten)
-const MOUTH = (() => { const p = []; for (let i = 0; i < 40; i++) { const a = (i / 40) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); p.push([c * (24 - 2.5 * s), s * (s > 0 ? 21 : 24) - 1]); } return p; })();
-const TON = (sd) => [sd * 12.6, -3.2];               // Mitte der Mandel (sd = +1 rechts im Bild)
-const BED = (sd) => [sd * 13.4, -3.4];
+export const MOUTH = (() => { const p = []; for (let i = 0; i < 40; i++) { const a = (i / 40) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); p.push([c * (24 - 2.5 * s), s * (s > 0 ? 21 : 24) - 1]); } return p; })();
+export const TON = (sd) => [sd * 12.6, -3.2];               // Mitte der Mandel (sd = +1 rechts im Bild)
+export const BED = (sd) => [sd * 13.4, -3.4];
 // Rand des vorderen Gaumenbogens über der Mandel: hier wird die Schleimhaut eingeschnitten
-const CUT = (sd) => [[8.4, 8.6], [13, 6.6], [16.6, 1.6], [18.6, -5], [19.6, -11]].map(([x, y]) => [sd * x, y]);
+export const CUT = (sd) => [[8.4, 8.6], [13, 6.6], [16.6, 1.6], [18.6, -5], [19.6, -11]].map(([x, y]) => [sd * x, y]);
 const MUC = [205, 103, 103], RED = [178, 38, 44], PALE = [226, 160, 150];
 
 // ---- Mandel als Sprite: zerklüftete Oberfläche mit Krypten; entzündet dunkelrot mit Stippchen ------------------------
-function tonsilSprite(inflamed, seed) {
+export function tonsilSprite(inflamed, seed) {
   const p = new Paper(16, 22, K), r = rng(seed), out = p.blob(0, 0, 6.2, 9.4, 0.06, seed, 26);
   const base = inflamed ? [184, 52, 58] : [214, 112, 110], dark = inflamed ? [120, 22, 30] : [160, 64, 66];
   p.path(out); p.fill(p.rg(-1.2, 2, 0.5, 11, [[0, rgb(lerpC(base, [255, 210, 200], 0.18))], [0.6, rgb(base)], [1, rgb(dark)]]));
@@ -36,7 +36,7 @@ function tonsilSprite(inflamed, seed) {
 }
 
 // ---- Mandelbett: Kapsel und Muskel, nach Entfernung; mit Fibrinbelag beim Heilen ------------------------------------
-function bedSprite(kind, seed) {
+export function bedSprite(kind, seed) {
   const p = new Paper(16, 24, K), r = rng(seed), out = p.blob(0, 0, 5.8, 9.6, 0.05, seed, 22);
   p.path(out);
   if (kind === "raw") {
@@ -60,7 +60,7 @@ function bedSprite(kind, seed) {
 }
 
 // ---- Hintergrund: Rachenhinterwand, hintere Gaumenbögen, Mandelnischen ---------------------------------------------
-function backLayer(inflamed) {
+export function backLayer(inflamed) {
   const p = new Paper(W, H, K), r = rng(11);
   p.clear("#0b0605");
   p.clip(() => p.path(MOUTH));
@@ -90,12 +90,12 @@ function backLayer(inflamed) {
 }
 
 // ---- Vordergrund: vordere Gaumenbögen, Gaumensegel mit Zäpfchen, Zunge, Spatel, Zähne, Lippen, Gesicht ---------------
-function frontLayer(inflamed) {
+export function frontLayer(inflamed, only = false) {
   const p = new Paper(W, H, K), r = rng(23);
   // Gaumen und vordere Bögen als ein Vorhang: oben geschlossen, unten seitlich bis zur Zunge
   const curtain = [];
   curtain.push([-30, 30], [30, 30], [30, -30], [22, -30], [21.4, -16], [20, -6], [17.6, 2], [13.6, 7.2], [8, 9.4], [3.2, 9.6], [2.2, 8], [-2.2, 8], [-3.2, 9.6], [-8, 9.4], [-13.6, 7.2], [-17.6, 2], [-20, -6], [-21.4, -16], [-22, -30], [-30, -30]);
-  p.clip(() => p.path(MOUTH));
+  if (only) p.q.save(); else p.clip(() => p.path(MOUTH));
   const mc = rgb(lerpC(MUC, RED, inflamed * 0.35));
   p.poly(curtain).fill(p.rg(0, 14, 2, 30, [[0, "#e7a3a0"], [0.45, mc], [1, "#7c2a2e"]]));
   p.clip(() => p.poly(curtain));
@@ -111,6 +111,7 @@ function frontLayer(inflamed) {
     p.path(edge.map(([x, y]) => [x + sd * 0.4, y - 0.6]), false).stroke("rgba(40,0,6,0.55)", 1.6);
     p.path(edge, false).stroke("rgba(255,215,205,0.45)", 0.55); p.shine(sd * 16.4, 3.6, 2.2, 0.7, 0.4, sd * 0.8);
   }
+  if (only) return p;
   // Zäpfchen
   const uv = [[-2.4, 9], [2.4, 9], [2.6, 4], [2.2, 0.6], [1.2, -1.6], [0, -2], [-1.2, -1.6], [-2.2, 0.6], [-2.6, 4]];
   p.dropShadow(() => p.path(uv), 2, "rgba(20,0,4,0.8)", 0.3, -0.8);
@@ -151,7 +152,7 @@ function frontLayer(inflamed) {
 }
 
 // ---- Querschnitt durch den Rachen in Höhe der Mandeln (von oben gesehen) --------------------------------------------
-function sectionStatic(p) {
+export function sectionStatic(p) {
   const r = rng(31);
   p.clear("#1b1316");
   const body = p.blob(0, -2, 34, 22, 0.02, 3, 40);
@@ -170,7 +171,7 @@ function sectionStatic(p) {
   p.path(tg).fill(p.rg(0, 8, 1, 14, [[0, "#d27f7d"], [1, "#a8504f"]])); p.clip(() => p.path(tg)); p.mottle(r, 200, -12, 1, 12, 18, 0.15, 0.35, "rgba(250,200,200,0.25)"); p.restore();
   p.restore();
 }
-function sectionLayer(p, st) {
+export function sectionLayer(p, st) {
   // st: swell 0..1, pull (Mandel zur Mitte gezogen) 0..1, gone 0..1 (rechte Mandel entfernt), gone2 (linke), heal 0..1
   const air = [[-9, 2.4], [-7, -3], [-4.6, -8], [4.6, -8], [7, -3], [9, 2.4], [5, 1.8], [-5, 1.8]];
   // Luftweg wird durch geschwollene Mandeln eng
