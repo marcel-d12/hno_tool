@@ -3,6 +3,8 @@
 // (Flüssigkeit, Röhrchen, Instrumente, Luft- und Schallteilchen).
 import * as THREE from "three";
 import { NECK_FADE } from "./viewer.js";
+import { buildTonsilView, longScalpel, bipolar, pinch } from "./view-tonsil.js";
+import { rng, mix } from "./painted.js";
 import { buildEarRig, aim, jaw, drumDepth, DRUM_R, tissuePlate, profileSection } from "./earscope.js";
 import { ANCHOR, EAR, CONCHA, conchaGeometry, nasalGeometry, airwayGeometry, earFrame, earGeo, tubeGeometry, septumGeometry, oralGeometry, lipGeometry, tympanumGeometry, sinusFill, ostiumGeometry, blob, FACE_CUT, FACE_FIT } from "./extras.js";
 export const EARFIT = [0.011, -0.0106, -0.021];
@@ -417,89 +419,92 @@ function openJaw(P, k) {
   m.matrixWorldNeedsUpdate = true;
 }
 const tonsillectomy = {
-  id: "tonsillectomy",
+  id: "tonsillectomy", secs: [8, 10, 34, 12],
   setup(ctx) {
     const v = ctx.viewer, P = {};
     P.tongue = [...v.parts.values()].find((p) => p.name === "Tongue");
-    P.oral = v.parts.get("X_ORAL"); P.open = -1; P.airway = v.parts.get("X_AIRWAY");
+    P.oral = v.parts.get("X_ORAL"); P.airway = v.parts.get("X_AIRWAY");
     P.jaw = [...v.parts.values()].filter((p) => /^Mandible$|lower .*tooth$|^Gingiva of lower jaw$/.test(p.name));
-    P.lips = helper(ctx, "H_LIPS", lipGeometry(1), "lip");
-    P.t = ["L", "R"].map((S) => v.parts.get("X_TONSIL_" + S));
-    // Stippchen (Beläge) auf den entzündeten Mandeln
-    P.spots = P.t.map((p, i) => {
-      const g = new THREE.Group(), s = i ? -1 : 1;
-      for (const [y, z] of [[0.004, 0.002], [-0.002, 0.004], [0.0005, -0.002], [-0.005, 0.0005], [0.0065, -0.001]]) {
-        const m = new THREE.Mesh(new THREE.SphereGeometry(0.00075, 12, 10), mat(0xf4efcf, { rough: 0.6 }));
-        m.position.set(-s * 0.0052 * Math.sqrt(Math.max(0.05, 1 - (y / 0.0096) ** 2 - (z / 0.0068) ** 2)), y, z); m.scale.set(0.8, 1.1, 1.1); g.add(m);
-      }
-      g.visible = false; p.mesh.add(g); return g;
-    });
-    P.beds = [1, -1].map((s, i) => {
-      const b = helper(ctx, "H_BED" + i, blob(V(0, 0, 0), 0.0024, 0.0088, 0.0062), "ligament");
-      b.mesh.position.copy(ANCHOR.tonsil(s)).add(V(-s * 0.0012, 0, 0.0005)); return b;
-    });
-    P.tool = obj(ctx, forceps(0.13, 0.0008, 0.011)); P.snare = obj(ctx, spatula(0.13, 0.0008)); P.gag = obj(ctx, mouthGag());
+    // Schritte 1 bis 3: gemalter Blick in den Mund wie bei der Operation, dazu ein Querschnitt in Höhe der Mandeln
+    const T = buildTonsilView(V(0, 5, 0), V(0, 5.4, 0)); P.T = T;
+    obj(ctx, T.B.group); obj(ctx, T.S.group);
+    P.tool = obj(ctx, forceps(0.15, 0.0011, 0.013)); P.knife = obj(ctx, longScalpel()); P.diss = obj(ctx, spatula(0.15, 0.0009)); P.bip = obj(ctx, bipolar());
+    { const { cam, target } = T.S.camera(50, 0, -2);
+      P.inset = { camera: cam, target, caption: "tonsilSection", background: 0x1b1316, before: () => { T.S.group.visible = true; }, after: () => { T.S.group.visible = false; } }; }
+    // Blutpunkte im Mandelbett (dieselben wie im Bild)
+    P.bp = [0, 1].map((i) => { const rr = rng(40 + i), sd = T.sides[i], [bx, by] = T.BED(sd), out = []; for (let j = 0; j < 4; j++) out.push([bx + sd * mix(-2.5, 2.5, rr()), by + mix(-6, 5, rr())]); return out; });
     ctx.P = P;
   },
   dispose(ctx) {
-    const v = ctx.viewer, P = ctx.P;
-    openJaw(P, 0); v.setGeometry(P.oral, oralGeometry(0)); v.setGeometry(P.airway, airwayGeometry());
-    [1, -1].forEach((s, i) => { const p = P.t[i]; p.mesh.remove(P.spots[i]); p.mesh.scale.setScalar(1); p.mesh.position.copy(ANCHOR.tonsil(s)); p.mat.color.copy(p.base); p.manual = false; p.mesh.visible = true; });
+    ctx.viewer.inset = null; document.body.classList.remove("dark");
+    ctx.P.T.B.dispose(); ctx.P.T.S.dispose();
     disposeCommon(ctx);
   },
   vis(ctx, step) {
     const v = ctx.viewer, base = ["X_ORAL", "X_AIRWAY", "X_TONSIL_L", "X_TONSIL_R", "X_ARCH_L", "X_ARCH_R", "X_UVULA", ...ids(v, /^Tongue$/)];
-    // Zähne nur als zarte Kontur zur Orientierung: von der Seite eine Zahnreihe, von vorn nur die Backenzähne
-    if (step === 0) return peel(ctx, base, Object.fromEntries(ids(v, /^Left .*tooth/).map((id) => [id, "ghost"])));
-    // Blick in den geöffneten Mund: Zähne und Zahnfleisch rahmen den Rachen wie beim Blick in den Hals
-    return peel(ctx, [...base, ...ids(v, /tooth$|^Gingiva|^Mandible$|maxilla$/)]);
+    return peel(ctx, base, Object.fromEntries(ids(v, /^Left .*tooth/).map((id) => [id, "ghost"])));
   },
   view(ctx, step) {
     if (step === 0) return { section: SAG(0.004), target: V(0, 1.536, 0.03), dir: V(-1, 0.06, 0.22), distance: 0.3 };
-    return { section: null, target: V(0, 1.531, 0.03), dir: V(0, -0.17, 1), distance: step === 2 ? 0.145 : 0.125 };   // leicht von unten, an den oberen Schneidezähnen vorbei
+    return { target: ctx.P.T.B.at(0, -1.5), dir: V(0, 0, 1), distance: 0.1, cut: true };
   },
   labels(ctx, step) {
-    const T = (s) => ANCHOR.tonsil(s);
+    const T = ANCHOR.tonsil;
     if (step === 0) return [
       { at: V(0.004, 1.5565, 0.05), key: "palate", dx: 60, dy: -130 }, { at: V(0.004, 1.53, 0.04), key: "tongue", dx: 150, dy: 60 },
       { at: V(0.004, 1.5385, 0.0105), key: "uvula", dx: -60, dy: -150 }, { at: T(1).add(V(-0.005, -0.003, 0)), key: "tonsil", dx: -170, dy: -20, hot: true },
       { at: V(0.016, 1.515, 0.0), key: "throat", dx: -150, dy: 60 }, { at: V(0.004, 1.573, 0.055), key: "nasalCavity", dx: 120, dy: -110 },
     ];
-    const base = [{ at: V(0, 1.5385, 0.0115), key: "uvula", dx: 0, dy: -150 }, { at: V(0, 1.512, 0.05), key: "tongue", dx: 0, dy: 150 }];
-    if (step === 1) return [...base, { at: T(-1).add(V(0.004, 0, 0.004)), key: "tonsilSwollen", dx: -190, dy: -40, hot: true }, { at: T(1).add(V(-0.004, 0, 0.004)), key: "tonsilSwollen", dx: 190, dy: -40, hot: true }, { at: V(0, 1.528, 0.0), key: "throatNarrow", dx: 170, dy: 120 }];
-    if (step === 2) return [...base, { at: T(-1).add(V(0.003, 0, 0.004)), key: "tonsilRemove", dx: -190, dy: -40, hot: true }];
-    return [...base, { at: T(-1).add(V(0.001, 0, 0.003)), key: "woundBed", dx: -190, dy: -30, hot: true }, { at: V(0, 1.528, 0.0), key: "throatFree", dx: 170, dy: 120 }];
+    const B = ctx.P.T.B, base = [{ at: B.at(0, 0), key: "uvula", dx: 0, dy: -190 }, { at: B.at(5.5, -16), key: "tongueBlade", dx: 190, dy: 60 }];
+    if (step === 1) return [...base, { at: B.at(-11.5, -2), key: "tonsilSwollen", dx: -200, dy: -30, hot: true }, { at: B.at(11.5, -2), key: "tonsilSwollen", dx: 200, dy: -30, hot: true },
+      { at: B.at(-16, 7), key: "archFront", dx: -170, dy: -110 }, { at: B.at(3, -8), key: "throatBack", dx: 150, dy: 150 }];
+    if (step === 2) return [...base,
+      { at: B.at(9.5, 1), key: "tonsilGrasp", dx: 200, dy: -60, hot: true, when: [0.02, 0.13] }, { at: B.at(16.6, 1.6), key: "archIncision", dx: 200, dy: -60, hot: true, when: [0.13, 0.26] },
+      { at: B.at(13.4, 1), key: "tonsilDissect", dx: 200, dy: -60, hot: true, when: [0.26, 0.46] }, { at: B.at(13.4, -3), key: "bleedStop", dx: 200, dy: -60, hot: true, when: [0.46, 0.6] },
+      { at: B.at(-11, -2), key: "otherSide", dx: -200, dy: -60, hot: true, when: [0.6, 2] }];
+    return [...base, { at: B.at(-13, -2), key: "fibrin", dx: -200, dy: -40, hot: true, when: [0, 0.5] }, { at: B.at(-13, -2), key: "healed", dx: -200, dy: -40, hot: true, when: [0.5, 2] }, { at: B.at(13, -2), key: "woundBed", dx: 200, dy: -40 }];
   },
-  update(ctx, step, t) {
-    const P = ctx.P, v = ctx.viewer;
-    const open = step === 0 ? 0 : step === 1 ? ease(seg(t, 0, 0.22)) : 1;
-    if (Math.abs(open - P.open) > 0.02 || (open === 1) !== (P.open === 1) || (open === 0) !== (P.open === 0)) {
-      if ((open > 0) !== (P.open > 0)) v.setGeometry(P.airway, open ? airwayGeometry(7, 10) : airwayGeometry());
-      P.open = open; openJaw(P, open); v.setGeometry(P.oral, oralGeometry(open)); v.setGeometry(P.lips, lipGeometry(open));
+  update(ctx, step, t, dt) {
+    const P = ctx.P, v = ctx.viewer, T = P.T, st = T.st;
+    const painted = step > 0;
+    if (painted && !P.wasPainted) document.dispatchEvent(new CustomEvent("hno:scope", { detail: { kind: "lamp", title: "lampIntro", sub: "lampIntroSub" } }));
+    P.wasPainted = painted; document.body.classList.toggle("dark", painted);
+    T.B.group.visible = painted; T.S.group.visible = false;
+    P.tool.visible = P.knife.visible = P.diss.visible = P.bip.visible = false;
+    P.inT = painted ? (P.inT || 0) + dt : 0;
+    v.inset = painted && !v.fly && (P.inT > 3.3 || t > 0.06) ? Object.assign(P.inset, { big: step === 2 }) : null;
+    if (!painted) return;
+    st.time += dt;
+    // Zustand je Schritt
+    st.infl = step === 1 ? seg(t, 0.05, 0.6) : step === 2 ? 1 : 0;
+    st.swell = step === 1 ? seg(t, 0.1, 0.75) : step === 2 ? 1 : 0;
+    st.fibrin = step === 3 ? 1 : 0; st.heal = step === 3 ? seg(t, 0.5, 0.85) : 0; st.spark = null;
+    for (let i = 0; i < 2; i++) st.side[i] = step === 3 ? { out: 1, cut: 1 } : {};
+    if (step === 2) {
+      // erste Seite (im Bild rechts) ausführlich, die zweite rascher
+      const run = (i, a, b) => {
+        const k = (x) => a + (b - a) * x, s = st.side[i], sd = T.sides[i], tt = (x0, x1) => seg(t, k(x0), k(x1));
+        s.pull = tt(0.1, 0.2); s.cut = tt(0.2, 0.38); s.lift = tt(0.42, 0.74); s.out = tt(0.74, 0.82); s.bleed = tt(0.78, 0.82); s.coag = tt(0.84, 0.98);
+        const live = t > k(0) && t < k(1);
+        if (!live) return;
+        const B = T.B, g = T.grabPoint(i);
+        // Fasszange: kommt von unten, fasst die Mandel am oberen Pol und zieht sie zur Mitte
+        if (t < k(0.86)) { P.tool.visible = true; const away = 0.05 * (1 - tt(0, 0.08)) + 0.06 * tt(0.8, 0.86);
+          placeRod(P.tool, B.at(g[0], g[1], 2 + 30 * s.out), B.at(sd * 34, -60, 95), away); grip(P.tool, t < k(0.08) ? 1 : 0.15); }
+        // Messer: Schnitt entlang des vorderen Gaumenbogens
+        if (t > k(0.16) && t < k(0.42)) { P.knife.visible = true; const p = B.along(T.CUT(sd), Math.max(0.001, s.cut));
+          placeRod(P.knife, B.at(p[0], p[1], 0.6), B.at(sd * 46, -42, 100), 0.05 * (1 - tt(0.16, 0.2)) + 0.05 * tt(0.38, 0.42)); }
+        // Dissektor: löst die Mandel mit ihrer Kapsel von oben nach unten aus dem Bett
+        if (t > k(0.4) && t < k(0.78)) { P.diss.visible = true; const [bx, by] = T.BED(sd), y = by + 7 - 12 * s.lift;
+          placeRod(P.diss, B.at(bx - sd * (1.5 + 0.6 * Math.sin(st.time * 9)), y + 0.5 * Math.sin(st.time * 13), 1), B.at(sd * 52, -50, 100), 0.05 * (1 - tt(0.4, 0.44)) + 0.05 * tt(0.74, 0.78)); }
+        // bipolare Pinzette: verödet die Blutpunkte nacheinander
+        if (t > k(0.8)) { P.bip.visible = true; const c = s.coag, j = Math.min(3, Math.floor(c * 4)), bp = P.bp[i][j];
+          placeRod(P.bip, B.at(bp[0], bp[1], 0.8), B.at(sd * 40, -55, 100), 0.05 * (1 - tt(0.8, 0.84)) + 0.05 * tt(0.97, 1)); pinch(P.bip, 0.6 + 0.4 * Math.sin(st.time * 20));
+          if (c > 0 && c < 1 && (c * 4) % 1 > 0.25) st.spark = bp; }
+      };
+      run(0, 0.02, 0.6); run(1, 0.6, 0.97);
     }
-    P.lips.mesh.visible = step > 0;
-    const swell = step === 0 ? 0 : step === 1 ? seg(t, 0.1, 0.75) : 1;
-    P.tool.visible = P.snare.visible = false; P.gag.visible = step === 2;
-    [1, -1].forEach((s, i) => {
-      const p = P.t[i], home = ANCHOR.tonsil(s);
-      const out = step === 2 ? seg(t, 0.12 + i * 0.4, 0.46 + i * 0.4) : step === 3 ? 1 : 0;
-      p.manual = true;
-      p.mesh.scale.setScalar((1 + 0.5 * swell) * (1 - 0.5 * seg(out, 0.25, 1)));
-      p.mat.color.copy(p.base).lerp(new THREE.Color(0xb3202c), swell * 0.85);
-      p.mesh.position.copy(home).add(V(-s * 0.0028 * swell, 0, 0)).lerp(V(s * 0.005, 1.5255, 0.056), ease(clamp01(out * 1.15 - 0.15)));
-      p.mesh.visible = out < 0.98;
-      P.spots[i].visible = swell > 0.5; P.spots[i].scale.setScalar(clamp01((swell - 0.5) * 2));
-      P.beds[i].mesh.visible = out > 0.15;
-      const heal = step === 3 ? seg(t, 0.1, 0.8) : 0;
-      lerpColor(P.beds[i].mat, 0xf1e6b4, 0xd47478, heal);
-      if (step === 2 && out > 0 && out < 1) {
-        P.tool.visible = P.snare.visible = true;
-        // Zange fasst die Mandel, der Dissektor löst sie aus ihrem Bett
-        placeRod(P.tool, p.mesh.position.clone().add(V(-s * 0.003, 0, 0.004)), V(-s * 0.03, 1.47, 0.2)); grip(P.tool, out < 0.08 ? 1 : 0.35);
-        P.snare.visible = out < 0.6;
-        placeRod(P.snare, home.clone().add(V(s * 0.001, 0.006 * Math.cos(out * 14), 0.003)), V(s * 0.05, 1.475, 0.2));
-      }
-    });
+    T.paint();
   },
 };
 

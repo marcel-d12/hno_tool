@@ -61,6 +61,17 @@ const L = {
   incision: { p: ["Kleiner Schnitt ins Trommelfell", "Tiny cut in the eardrum", "شق صغير في طبلة الأذن", "Маленький розріз у барабанній перетинці", "Маленький разрез в барабанной перепонке"], m: ["Parazentese", "Myringotomy"] },
   suction: { p: ["Flüssigkeit wird abgesaugt", "Fluid is suctioned out", "يُشفط السائل", "Рідину відсмоктують", "Жидкость отсасывают"], m: ["Absaugen des Ergusses", "Aspiration of the effusion"] },
   tubeInsert: { p: ["Röhrchen wird eingesetzt", "The tube is placed", "يوضع الأنبوب", "Встановлюють трубочку", "Устанавливают трубочку"], m: ["Einlage des Paukenröhrchens", "Tympanostomy tube insertion"] },
+  // Mandeln: Blick in den Mund
+  tonsilGrasp: { p: ["Zange fasst die Mandel", "Forceps grasp the tonsil", "ملقط يمسك اللوزة", "Щипці захоплюють мигдалик", "Щипцы захватывают миндалину"], m: ["Fassen mit der Tonsillenfasszange", "Grasping with tonsil forceps"] },
+  archIncision: { p: ["Schnitt am Gaumenbogen", "Cut along the palatal arch", "شق على طول القوس الحنكي", "Розріз уздовж піднебінної дужки", "Разрез вдоль нёбной дужки"], m: ["Inzision am vorderen Gaumenbogen", "Incision along the anterior pillar"] },
+  tonsilDissect: { p: ["Mandel wird samt Kapsel abgelöst", "Tonsil is peeled off with its capsule", "تُفصل اللوزة مع محفظتها", "Мигдалик відділяють разом із капсулою", "Миндалину отделяют вместе с капсулой"], m: ["Extrakapsuläre Dissektion", "Extracapsular dissection"] },
+  bleedStop: { p: ["Kleine Blutungen werden verödet", "Small bleeds are sealed", "يُكوى النزف البسيط", "Дрібні кровотечі припікають", "Мелкие кровотечения прижигают"], m: ["Bipolare Koagulation", "Bipolar coagulation"] },
+  otherSide: { p: ["Dann die andere Seite", "Then the other side", "ثم الجهة الأخرى", "Потім інший бік", "Затем другая сторона"], m: ["Gegenseite", "Contralateral side"] },
+  fibrin: { p: ["Weißer Belag: normal beim Heilen", "White coating: normal while healing", "طبقة بيضاء: طبيعية أثناء الالتئام", "Білий наліт: нормально під час загоєння", "Белый налёт: норма при заживлении"], m: ["Fibrinbelag", "Fibrin coating"] },
+  healed: { p: ["Nach 2 bis 3 Wochen verheilt", "Healed after 2 to 3 weeks", "تلتئم بعد 2 إلى 3 أسابيع", "Загоюється за 2–3 тижні", "Заживает за 2–3 недели"], m: ["Abgeheilte Tonsillenloge", "Healed tonsillar fossa"] },
+  archFront: { p: ["Gaumenbogen", "Palatal arch", "القوس الحنكي", "Піднебінна дужка", "Нёбная дужка"], m: ["Arcus palatoglossus", "Palatoglossal arch"] },
+  throatBack: { p: ["Rachenhinterwand", "Back wall of the throat", "الجدار الخلفي للبلعوم", "Задня стінка глотки", "Задняя стенка глотки"], m: ["Pharynxhinterwand", "Posterior pharyngeal wall"] },
+  tongueBlade: { p: ["Spatel hält die Zunge unten", "Blade holds the tongue down", "خافض يثبت اللسان", "Шпатель притискає язик", "Шпатель прижимает язык"], m: ["Mundsperrer mit Zungenspatel", "Mouth gag with tongue blade"] },
 };
 const IDX = { de: 0, en: 1, ar: 2, uk: 3, ru: 4 };
 export function labelText(key, lang, level) {

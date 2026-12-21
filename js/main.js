@@ -42,9 +42,10 @@ readAccessFromHash();
 const viewer = new Viewer($("view"), $("labels"));
 const player = new Player(viewer);
 // Einstieg in den Mikroskopblick (vom Eingriff ausgelöst)
-document.addEventListener("hno:scope", () => {
-  const ep = $("eyepiece"), cv = $("view"), L = state.lang;
-  $("ep-title").textContent = t("scopeIntro", L); $("ep-sub").textContent = t("scopeIntroSub", L);
+document.addEventListener("hno:scope", (e) => {
+  const ep = $("eyepiece"), cv = $("view"), L = state.lang, d = e.detail || {};
+  ep.dataset.kind = d.kind || "micro";
+  $("ep-title").textContent = t(d.title || "scopeIntro", L); $("ep-sub").textContent = t(d.sub || "scopeIntroSub", L);
   for (const el of [ep, cv]) el.classList.remove("run", "zoomin");
   void ep.offsetWidth; ep.classList.add("run"); cv.classList.add("zoomin");
   clearTimeout(ep._t); ep._t = setTimeout(() => { ep.classList.remove("run"); cv.classList.remove("zoomin"); }, 3500);

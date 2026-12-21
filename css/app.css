@@ -114,7 +114,8 @@ body.dark { background: #0d0707; }
 #eyepiece .iris { position: absolute; left: 50%; top: 50%; width: 0; height: 0; border-radius: 50%; transform: translate(-50%, -50%); box-shadow: 0 0 0 260vmax #080505, inset 0 0 60px 30px #080505; }
 #eyepiece.run .iris { animation: epIris 3.4s cubic-bezier(.5, 0, .2, 1) forwards; }
 #eyepiece .ep-note { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); display: grid; justify-items: center; gap: 8px; color: #ece7df; text-align: center; width: min(420px, 80vw); }
-#eyepiece .ep-note svg { width: 120px; height: auto; }
+#eyepiece .ep-note svg { width: 120px; height: auto; display: none; }
+#eyepiece[data-kind="micro"] .k-micro, #eyepiece[data-kind="lamp"] .k-lamp, #eyepiece[data-kind="endo"] .k-endo, #eyepiece:not([data-kind]) .k-micro { display: block; }
 #eyepiece .ep-note b { font-size: 20px; }
 #eyepiece .ep-note span { font-size: 14px; opacity: 0.8; }
 #eyepiece.run .ep-note { animation: epNote 3.4s ease forwards; }
