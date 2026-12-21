@@ -78,6 +78,14 @@ const L = {
   breathTube: { p: ["Beatmungsschlauch (Narkose)", "Breathing tube (anaesthesia)", "أنبوب التنفس (تخدير)", "Дихальна трубка (наркоз)", "Дыхательная трубка (наркоз)"], m: ["Mikrolaryngealtubus", "Microlaryngeal tube"] },
   falseFold: { p: ["Taschenfalte", "False vocal fold", "الطية الدهليزية", "Шлуночкова складка", "Вестибулярная складка"], m: ["Plica vestibularis", "Vestibular fold"] },
   muscleSafe: { p: ["Muskel bleibt unberührt", "The muscle is left untouched", "تبقى العضلة سليمة", "М’яз не зачіпають", "Мышцу не затрагивают"], m: ["M. vocalis geschont", "Vocalis muscle preserved"] },
+  // Nebenhöhlen: Blick durch das Endoskop
+  turbMiddle: { p: ["Mittlere Nasenmuschel", "Middle turbinate", "القرين الأنفي الأوسط", "Середня носова раковина", "Средняя носовая раковина"], m: ["Concha nasalis media", "Middle turbinate"] },
+  uncinate: { p: ["Knochenplättchen vor der Öffnung", "Thin bone plate in front of the opening", "صفيحة عظمية رقيقة أمام الفتحة", "Тонка кісткова пластинка перед отвором", "Тонкая костная пластинка перед отверстием"], m: ["Processus uncinatus", "Uncinate process"] },
+  uncRemove: { p: ["Plättchen wird entfernt", "The plate is removed", "تُزال الصفيحة", "Пластинку видаляють", "Пластинку удаляют"], m: ["Uncinektomie", "Uncinectomy"] },
+  turbPush: { p: ["Muschel wird sanft zur Seite gedrückt", "Turbinate is gently pushed aside", "يُدفع القرين برفق جانباً", "Раковину обережно відсувають", "Раковину аккуратно отодвигают"], m: ["Medialisierung der mittleren Muschel", "Medialisation of the middle turbinate"] },
+  pusOut: { p: ["Eitriges Sekret läuft aus", "Pus drains out", "يخرج إفراز قيحي", "Витікає гнійний секрет", "Вытекает гнойный секрет"], m: ["Pus im mittleren Nasengang", "Pus in the middle meatus"] },
+  suctionNose: { p: ["Sekret wird abgesaugt", "Mucus is suctioned", "تُشفط الإفرازات", "Секрет відсмоктують", "Секрет отсасывают"], m: ["Absaugen", "Suction"] },
+  septumWall: { p: ["Nasenscheidewand", "Nasal septum", "الحاجز الأنفي", "Носова перегородка", "Носовая перегородка"], m: ["Septum nasi", "Nasal septum"] },
 };
 const IDX = { de: 0, en: 1, ar: 2, uk: 3, ru: 4 };
 export function labelText(key, lang, level) {

@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { NECK_FADE } from "./viewer.js";
 import { buildTonsilView, longScalpel, bipolar, pinch } from "./view-tonsil.js";
 import { rng, mix } from "./painted.js";
+import { buildSinusView, nasalSuction } from "./view-sinus.js";
 import { buildVocalView, microScissors, snip } from "./view-vocal.js";
 const ANG_OPEN_V = 0.3;
 import { buildEarRig, aim, jaw, drumDepth, DRUM_R, tissuePlate, profileSection } from "./earscope.js";
@@ -560,7 +561,7 @@ const septoplasty = {
 // ---------------------------------------------------------------------------
 // 4. Nasennebenhöhlen (FESS)
 const fess = {
-  id: "fess", sided: true,
+  id: "fess", sided: true, secs: [8, 10, 32, 10],
   setup(ctx) {
     const v = ctx.viewer, s = sideOf(ctx.side), S = ctx.side, P = { s };
     const c = ANCHOR.maxSinus(s), os = ANCHOR.maxOstium(s);
@@ -604,13 +605,18 @@ const fess = {
       P.inset = { camera: cam, target: tgt, caption: "endoView", background: 0x120506,
         before: () => { G.visible = true; P.eTool.visible = !!P.eToolOn; },
         after: () => { G.visible = false; P.eTool.visible = false; } }; }
+    // Schritte 1 bis 3: gemalter Blick durch das Endoskop, dazu ein Schnitt von vorn
+    { const T = buildSinusView(V(0, 7, 0), V(0, 7.4, 0), s); P.T = T; obj(ctx, T.B.group); obj(ctx, T.S.group);
+      const { cam, target } = T.S.camera(56, 0, -1);
+      P.sec = { camera: cam, target, caption: "sinusSection", background: 0x1b1316, before: () => { T.S.group.visible = true; }, after: () => { T.S.group.visible = false; } };
+      P.pf = obj(ctx, forceps(0.15, 0.0012, 0.011)); P.pe = obj(ctx, spatula(0.15, 0.001)); P.ps = obj(ctx, nasalSuction()); }
     ctx.P = P;
   },
   dispose(ctx) {
     const P = ctx.P;
     ctx.viewer.setGeometry(ctx.viewer.parts.get("X_AIRWAY"), airwayGeometry());
     ctx.viewer.setGeometry(P.ost, ostiumGeometry(P.s)); P.sinus.mat.color.copy(P.sinus.base);
-    ctx.viewer.inset = null;
+    ctx.viewer.inset = null; document.body.classList.remove("dark"); P.T.B.dispose(); P.T.S.dispose();
     disposeCommon(ctx);
   },
   vis(ctx) {
@@ -620,17 +626,51 @@ const fess = {
   view(ctx, step) {
     const s = ctx.P.s;
     if (step === 0) return { section: COR(0.05), target: V(s * 0.012, 1.582, 0.05), dir: V(s * 0.12, 0.12, 1), distance: 0.2 };
-    return { section: COR(0.05), target: V(s * 0.019, 1.5805, 0.05), dir: V(s * 0.1, 0.1, 1), distance: step === 2 ? 0.095 : 0.11 };
+    return { target: ctx.P.T.B.at(0, 0), dir: V(0, 0, 1), distance: 0.128, cut: true };
   },
   labels(ctx, step) {
     const { s, c, os } = ctx.P, z = 0.05, x = (px) => s * px;
     const base = [{ at: V(s * 0.0095, 1.5695, z), key: "concha", dx: x(-150), dy: 140 }, { at: V(s * 0.031, 1.6, z), key: "orbit", dx: x(120), dy: -120 }];
     if (step === 0) return [{ at: c.clone().add(V(s * 0.003, 0.002, 0)), key: "maxSinus", dx: x(170), dy: 60, hot: true }, { at: os, key: "ostium", dx: x(-40), dy: -200, hot: true }, { at: ANCHOR.ethmoid(s), key: "ethmoid", dx: x(-170), dy: -110 }, { at: V(0, 1.5835, 0.052), key: "septum", dx: x(-170), dy: 20 }, ...base];
+    const B = ctx.P.T.B, L = s, O2 = ctx.P.T.OST, U = ctx.P.T.UNC, mt = B.at(-L * 6, 0), sep = B.at(-L * 24, 10), dir = (px) => L * px;
+    if (step === 1) return [{ at: B.at(U[0], U[1] + 4), key: "ostiumBlocked", dx: dir(190), dy: -110, hot: true }, { at: B.at(L * 6.5, -10), key: "pusOut", dx: dir(170), dy: 120, hot: true, when: [0.4, 2] },
+      { at: mt, key: "turbMiddle", dx: dir(-150), dy: -150 }, { at: sep, key: "septumWall", dx: dir(-120), dy: -170 }, { at: B.at(-L * 4, -22), key: "concha", dx: dir(-150), dy: 110 }];
+    if (step === 2) return [{ at: mt, key: "turbPush", dx: dir(-170), dy: -150, hot: true, when: [0.04, 0.2] },
+      { at: B.at(U[0], U[1] + 5), key: "uncinate", dx: dir(190), dy: -120, hot: true, when: [0.2, 0.3] }, { at: B.at(U[0], U[1] + 2), key: "uncRemove", dx: dir(190), dy: -120, hot: true, when: [0.3, 0.46] },
+      { at: B.at(O2[0], O2[1]), key: "ostiumWiden", dx: dir(190), dy: -120, hot: true, when: [0.46, 0.7] }, { at: B.at(O2[0], O2[1] - 3), key: "suctionNose", dx: dir(190), dy: 120, hot: true, when: [0.7, 2] },
+      { at: B.at(-L * 4, -22), key: "concha", dx: dir(-150), dy: 110 }];
+    if (step === 3) return [{ at: B.at(O2[0], O2[1]), key: "ostiumWide", dx: dir(190), dy: -110, hot: true }, { at: B.at(O2[0] + L * 1, O2[1] - 2), key: "sinusFree", dx: dir(170), dy: 120, hot: true }, { at: mt, key: "turbMiddle", dx: dir(-150), dy: -150 }];
     if (step === 1) return [{ at: os, key: "ostiumBlocked", dx: x(-80), dy: -190, hot: true }, { at: c.clone().add(V(s * 0.002, -0.006, 0)), key: "secretion", dx: x(170), dy: 90, hot: true }, ...base];
     if (step === 2) return [{ at: os, key: "ostiumWiden", dx: x(-80), dy: -190, hot: true }, { at: V(s * 0.009, 1.576, 0.058), key: "endoscope", dx: x(-170), dy: 150 }, { at: c.clone().add(V(s * 0.002, -0.006, 0)), key: "secretion", dx: x(170), dy: 90 }];
     return [{ at: os, key: "ostiumWide", dx: x(-80), dy: -190, hot: true }, { at: c.clone().add(V(s * 0.003, 0.002, 0)), key: "sinusFree", dx: x(170), dy: 60, hot: true }, ...base];
   },
   update(ctx, step, t, dt) {
+    const P = ctx.P, v = ctx.viewer, T = P.T, st = T.st, L = P.s;
+    fess.update3d(ctx, 0, 0, dt);
+    const painted = step > 0;
+    if (painted && P.shownStep !== step && (step <= 2 || !P.wasPainted))
+      document.dispatchEvent(new CustomEvent("hno:scope", { detail: { kind: "endo", title: "noseEndoIntro", sub: step === 2 ? "fessIntroSub" : "noseEndoSub" } }));
+    P.shownStep = step; P.wasPainted = painted; document.body.classList.toggle("dark", painted);
+    T.B.group.visible = painted; T.S.group.visible = false; P.pf.visible = P.pe.visible = P.ps.visible = false;
+    P.inT = painted ? (P.inT || 0) + dt : 0;
+    v.inset = painted ? (!v.fly && (P.inT > 3.3 || t > 0.08) ? Object.assign(P.sec, { big: step === 2 }) : null) : null;
+    if (!painted) return;
+    st.time += dt;
+    if (step === 1) { st.swell = seg(t, 0.05, 0.4); st.ill = seg(t, 0.05, 0.4); st.block = st.ill; st.fluid = seg(t, 0.3, 0.9) * 0.6; st.pus = seg(t, 0.45, 0.8); st.medial = 0; st.unc = 1; st.ost = 0; st.wide = 0; st.clear = 0; st.flowOut = 0; }
+    if (step === 2) {
+      st.swell = 1 - 0.5 * seg(t, 0.8, 1); st.ill = 1; st.medial = seg(t, 0.06, 0.18); st.unc = 1 - seg(t, 0.32, 0.46); st.ost = seg(t, 0.36, 0.46); st.wide = seg(t, 0.5, 0.68);
+      st.block = 1 - seg(t, 0.36, 0.46); st.pus = 1 - seg(t, 0.72, 0.86); st.fluid = 0.6 * (1 - seg(t, 0.7, 0.92)); st.flowOut = t > 0.68 && t < 0.92 ? 1 : 0; st.clear = seg(t, 0.82, 0.96);
+      const B = T.B, from = (dx) => B.at(L * dx, -46, 100), O2 = T.OST, U = T.UNC;
+      if (t > 0.03 && t < 0.22) { P.pe.visible = true; placeRod(P.pe, B.at(-L * (5 + 3.5 * st.medial) + L * 6.5, 2, 1), from(-10), 0.06 * (1 - seg(t, 0.03, 0.07)) + 0.06 * seg(t, 0.18, 0.22)); }
+      if (t > 0.24 && t < 0.7) { P.pf.visible = true;
+        const tip = t < 0.48 ? B.at(U[0], U[1] + 12 * Math.max(0.1, st.unc) - 6, 1) : B.at(O2[0] + L * (4 + 2 * st.wide) * Math.cos(t * 30), O2[1] + 3 * Math.sin(t * 30), 1);
+        placeRod(P.pf, tip, from(22), 0.06 * (1 - seg(t, 0.24, 0.3)) + 0.06 * seg(t, 0.64, 0.7)); grip(P.pf, 0.5 + 0.5 * Math.sin(st.time * 7)); }
+      if (t > 0.7 && t < 0.94) { P.ps.visible = true; placeRod(P.ps, B.at(O2[0] - L * 2, O2[1] - 3 + 2 * Math.sin(st.time * 3), 1), from(16), 0.06 * (1 - seg(t, 0.7, 0.75)) + 0.06 * seg(t, 0.9, 0.94)); }
+    }
+    if (step === 3) { st.swell = 0; st.ill = 1 - seg(t, 0.1, 0.6); st.block = 0; st.fluid = 0; st.pus = 0; st.medial = 0.3; st.unc = 0; st.ost = 1; st.wide = 1; st.clear = 1; st.flowOut = 0; }
+    T.paint();
+  },
+  update3d(ctx, step, t, dt) {
     const P = ctx.P, s = P.s, v = ctx.viewer;
     v.inset = v.fly ? v.inset : step > 0 ? P.inset : null;
     const block = step === 0 ? 0 : step === 1 ? seg(t, 0.05, 0.4) : step === 2 ? 1 - seg(t, 0.32, 0.58) : 0;
