@@ -71,7 +71,7 @@ function pusSprite() {
 }
 function lensLayer() {
   const p = new Paper(W, H, K), field = []; for (let i = 0; i < 72; i++) { const a = (i / 72) * Math.PI * 2; field.push([Math.cos(a) * R, Math.sin(a) * R]); }
-  p.q.save(); p.poly(field); p.q.rect(p.X(-80), p.Y(60), 160 * K, 120 * K); p.q.clip("evenodd"); p.clear("#050404"); p.q.restore();
+  p.q.save(); p.poly(field); p.q.rect(p.X(-80), p.Y(60), 160 * K, 120 * K); p.q.clip("evenodd"); p.clear("#0d0707"); p.q.restore();
   p.innerShadow(() => p.poly(field), 9, "rgba(0,0,0,0.9)");
   p.poly(field).stroke("rgba(30,30,30,1)", 0.8);
   return p;
@@ -134,7 +134,7 @@ export function buildSinusView(O, Osec, L) {
     const q = (v, n = 60) => Math.round(v * n);
     const sig = [q(st.swell, 30), q(st.medial), q(st.unc), q(st.ost), q(st.wide), q(st.pus), q(st.clear, 30)].join(",");
     B.paint(sig, () => {
-      B.clear("#050404");
+      B.clear("#0d0707");
       if (st.swell < 0.999) B.sprite(stg[0], 0, 0); B.sprite(stg[1], 0, 0, 0, 1, 1, st.swell);
       // Öffnung der Kieferhöhle: erst hinter dem Hakenfortsatz verborgen, dann sichtbar und erweitert
       const ok = 0.35 + 0.35 * st.ost + 0.6 * st.wide;

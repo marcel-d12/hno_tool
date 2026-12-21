@@ -55,7 +55,7 @@ function stillLayer(back) {
   } else {
     // Laryngoskop: Metallrand und dunkles Umfeld, Licht von oben
     const field = []; for (let i = 0; i < 64; i++) { const a = (i / 64) * Math.PI * 2; field.push([Math.cos(a) * R * 1.06, Math.sin(a) * R * 1.0]); }
-    p.q.save(); p.poly(field); p.q.rect(p.X(-80), p.Y(60), 160 * K, 120 * K); p.q.clip("evenodd"); p.clear("#0a0808");
+    p.q.save(); p.poly(field); p.q.rect(p.X(-80), p.Y(60), 160 * K, 120 * K); p.q.clip("evenodd"); p.clear("#0d0707");
     p.poly(field.map(([x, y]) => [x * 1.08, y * 1.1])).fill(p.lg(-R, 0, R, 0, [[0, "#30353a"], [0.3, "#b8c0c6"], [0.5, "#646b71"], [0.75, "#c9d0d5"], [1, "#30353a"]])); p.q.restore();
     p.poly(field).stroke("rgba(255,255,255,0.35)", 0.4);
     p.innerShadow(() => p.poly(field), 6, "rgba(0,0,0,0.85)");
@@ -129,7 +129,7 @@ export function buildVocalView(O, Osec) {
     const vib = st.vib > 0 ? Math.round((st.time * 40) % 4) : 0;
     const sig = [q(st.ang, 400), vib, q(st.polyp, 40), q(st.pull), q(st.cut), q(st.gone), q(st.raw, 20), q(st.tube, 10)].join(",");
     B.paint(sig, () => {
-      B.clear("#050303"); B.sprite(back, 0, 0);
+      B.clear("#0d0707"); B.sprite(back, 0, 0);
       const ang = st.ang;
       // Beatmungstubus zwischen den hinteren Stimmlippenenden (nur in Narkose)
       if (st.tube > 0.01) { B.q.save(); B.q.globalAlpha = st.tube;
