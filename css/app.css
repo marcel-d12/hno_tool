@@ -130,6 +130,7 @@ body.dark .brand, body.dark #foot { color: #ece7df; }
 @media (max-height: 840px) and (min-width: 861px) { #scope { width: 184px; } }
 @media (max-height: 700px) and (min-width: 861px) { #scope { width: 164px; } }
 
+#card .fold { display: none; }
 /* Tablet und Handy: Eingabe unten, Karte darüber */
 @media (max-width: 860px) {
   #bar { padding: 8px 10px; }
@@ -151,7 +152,21 @@ body.dark .brand, body.dark #foot { color: #ece7df; }
   #scope figcaption { font-size: 10.5px; margin-top: 5px; }
   #scope.big { width: 190px; }
   body.panel-open #card { display: none; }
+  /* Handy mit offener Karte: Menüleiste weg, Karte ganz unten, Text einklappbar */
+  body.card-on #panel { display: none; }
+  body.card-on #card { inset-block-end: calc(8px + var(--safe-b)); }
+  #card .fold { display: inline-flex; position: absolute; inset-block-start: 10px; inset-inline-end: 50px; width: 34px; height: 34px; box-shadow: none; }
+  #card .fold svg { transition: transform 0.2s; }
+  #card.mini .fold svg { transform: rotate(180deg); }
+  #card.mini .sub, #card.mini .text, #card.mini .actions { display: none; }
+  #card .kicker, #card h1 { padding-inline-end: 88px; }
+  #card .sub { display: none; }
+  #card h1 { font-size: 17px; }
+  .text { font-size: 15px; line-height: 1.45; }
+  #scope { inset-inline-start: auto; inset-inline-end: 8px; width: 118px; }
+  #scope.big { width: 150px; }
 }
+
 @media (max-width: 420px) {
   select { max-width: 104px; padding: 0 8px; }
   .tools { gap: 6px; }

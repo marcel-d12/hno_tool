@@ -40,11 +40,11 @@ export function curtainF(xp, yp) {
   return V(xp * SX * (1 - 0.06 * t), y, z);
 }
 // Lippen und Gesicht: Ring um die Mundöffnung; innen Lippenrot, nach außen Haut, die im Dunkel verläuft
-const LIPC = 1.5315, LW = 0.0255, LHU = 0.0215, LHL = 0.0205, LZ = 0.0915;
+const LIPC = 1.5275, LW = 0.0265, LZ = 0.0745;
 function lipEdge(a) {
-  const c = Math.cos(a), s = Math.sin(a), up = s >= 0, h = up ? LHU : LHL;
-  const x = LW * c, u = Math.abs(c), y = LIPC + (up ? 1 : -1) * h * Math.pow(Math.max(0, 1 - u * u), up ? 0.78 : 0.9);
-  return V(x, y, LZ - 0.009 * u * u);
+  // Oberlippe liegt vor dem Zahnfleisch der oberen Schneidezähne, Unterlippe geht mit dem geöffneten Unterkiefer nach unten hinten
+  const c = Math.cos(a), s = Math.sin(a), up = s >= 0, u = Math.abs(c), f = Math.pow(Math.max(0, 1 - u * u), up ? 0.7 : 0.85);
+  return up ? V(LW * c, LIPC + 0.0195 * f, LZ + 0.0145 * f) : V(LW * c, LIPC - 0.0235 * f, LZ - 0.0075 * f);
 }
 function faceGeometry() {
   const NA = 160, NR = 26, pos = [], col = [], idx = [];

@@ -452,7 +452,7 @@ const tonsillectomy = {
   },
   view(ctx, step) {
     if (step === 0) return { section: SAG(0.004), target: V(0, 1.536, 0.03), dir: V(-1, 0.06, 0.22), distance: 0.3 };
-    return { target: V(0, 1.531, 0.03), dir: V(0, -0.2, 1), distance: step === 2 ? 0.13 : 0.138, cut: true };
+    return { target: V(0, 1.531, 0.03), dir: V(0, -0.2, 1), distance: step === 2 ? 0.13 : 0.138, cut: true, wide: 1.3 };
   },
   labels(ctx, step) {
     const T = ANCHOR.tonsil;
@@ -851,7 +851,7 @@ export class Player {
     // Wechsel in eine eigene Szene (z. B. Blick durchs Mikroskop) oder zurück: harter Schnitt mit kurzer Überblendung statt Kameraflug
     const cut = !!view.cut !== !!this.wasCut; this.wasCut = !!view.cut;
     if (cut) { const el = v.canvas; el.style.transition = "none"; el.style.opacity = "0"; requestAnimationFrame(() => requestAnimationFrame(() => { el.style.transition = "opacity 0.6s ease"; el.style.opacity = "1"; })); }
-    v.flyTo({ target: view.target, dir: view.dir, distance: view.distance * v.narrowFactor(), duration: cut ? 0.02 : 1.7 });
+    v.flyTo({ target: view.target, dir: view.dir, distance: view.distance * v.narrowFactor() ** (view.wide || 1), duration: cut ? 0.02 : 1.7 });
     this.proc.update(this.ctx, this.step, 0, 0);
     this.labelSpec = this.proc.labels ? this.proc.labels(this.ctx, this.step) : [];
     this.labelSig = ""; this.secs = (this.proc.secs && this.proc.secs[this.step]) || this.animSeconds;
