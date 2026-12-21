@@ -1,5 +1,22 @@
 # HNO erklärt
 
+![HNO erklärt: 3D-Kopf mit Auswahl der Eingriffe](docs/vorschau.jpg)
+
+**Live:** [marcelhorstmann.com/hno](https://marcelhorstmann.com/hno/) (ohne KI-Funktionen) · gebaut mit Claude Code ·
+Lizenz: Code [MIT](LICENSE), 3D-Modelle siehe [ATTRIBUTION.md](ATTRIBUTION.md)
+
+> **In English ("ENT explained"):** A browser tool for ear, nose and throat doctors to show patients what their
+> condition and their operation look like: a 3D head built from individually named anatomical structures, five animated
+> standard procedures (ear tube, tonsil removal, septoplasty, sinus surgery, vocal fold surgery), plain language or
+> medical terms, five languages (German, English, Arabic right-to-left, Ukrainian, Russian) and read-aloud. Without AI
+> everything runs locally in the browser. With AI access, Claude understands free-form requests ("show me the
+> epiglottis") and explains any structure in the chosen language and register; the API key stays in a Cloudflare
+> Worker, never in the browser, and the app asks users not to enter patient data. Proof of concept, **not a medical
+> device**: the medical texts and translations have not been reviewed by specialists. Plain JavaScript and three.js,
+> no build step. Built with Claude Code; idea and direction by Marcel Horstmann.
+
+![Eingriff „Mandelentfernung“, Schritt 1 von 4](docs/eingriff.jpg)
+
 Ein Browser-Tool, mit dem HNO-Ärztinnen und -Ärzte Patienten zeigen, was bei ihrer Erkrankung und ihrem Eingriff passiert:
 ein 3D-Kopf aus einzeln benannten Strukturen, fünf animierte Standardeingriffe, freie Texteingabe, Patienten- und
 Fachsprache, fünf Sprachen und Vorlesen. Proof of Concept, kein Medizinprodukt.
@@ -54,7 +71,7 @@ keine Patientendaten einzugeben.
   im Detail.
 - Die Haut ist im Datensatz nur eine dünne Hülle. Die Weichteilfläche im Querschnitt wird deshalb aus der Hautform
   berechnet und zeigt Fett, Drüsen und Bindegewebe nicht einzeln.
-- Im Datensatz fehlen Kau- und mimische Muskulatur, Schilddrüse, Ohrspeicheldrüse, Gefäße und Nerven.
+- Im Modell fehlen Schilddrüse, Ohrspeicheldrüse, Gefäße und Nerven (Kau- und Gesichtsmuskeln kommen seit dem 20.12. aus Z-Anatomy).
 - Die medizinischen Texte sind allgemein gehalten und nicht fachlich geprüft. Vor einem echten Einsatz müssen sie von
   HNO-Fachleuten und die Übersetzungen von Muttersprachlern gegengelesen werden.
 - Die KI-Anbindung ist gegen eine Attrappe der API getestet, nicht gegen die echte API (dafür fehlte ein Schlüssel).
@@ -70,11 +87,17 @@ keine Patientendaten einzugeben.
 | `js/names.js`, `js/labels.js`, `js/i18n.js` | Strukturnamen, Beschriftungen der Animationen und Oberflächentexte in fünf Sprachen |
 | `js/intent.js`, `js/claude.js`, `js/config.js` | Freitext-Erkennung, Claude-Anbindung, Einstellungen |
 | `js/tts.js` | Vorlesen |
-| `models/` | Kopfmodell (5,8 MB), erzeugt mit `scripts/build-head.mjs` |
+| `models/` | Kopfmodell (9,2 MB), Ohr und Hautansicht; erzeugt mit `scripts/build-head.mjs`, `build-real.mjs`, `build-face.mjs` |
 | `proxy/` | Cloudflare Worker und Anleitung |
 | `vendor/` | three.js und Anthropic-SDK (jeweils MIT-Lizenz) |
 
 ## Lizenzen
 
-Anatomiedaten: BodyParts3D, © The Database Center for Life Science, CC BY 4.0. Gehörknöchelchen und Innenohr: Z-Anatomy, CC BY-SA 4.0 (`models/real.json`, gebaut mit `scripts/build-real.mjs`). Details in
-[ATTRIBUTION.md](ATTRIBUTION.md).
+Eigener Code: [MIT](LICENSE). Die Daten in `models/` behalten ihre eigenen Lizenzen:
+
+- BodyParts3D, © The Database Center for Life Science, CC BY 4.0 (Grundlage des Kopfmodells).
+- Z-Anatomy, CC BY-SA 4.0: Schädel, Zähne, Zahnfleisch, Gesichts- und Kaumuskeln, Gehörknöchelchen und Innenohr. Damit
+  stehen `models/head.bin` und `models/real.json` unter CC BY-SA 4.0.
+- Kopf-Scan von Lee Perry-Smith, CC BY 3.0 (`models/face.json`, Hautansicht).
+
+Details und Änderungen in [ATTRIBUTION.md](ATTRIBUTION.md).
