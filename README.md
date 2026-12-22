@@ -84,7 +84,9 @@ keine Patientendaten einzugeben.
 | `js/viewer.js` | 3D-Ansicht, Materialien, Querschnitte mit gefüllten Schnittflächen, Beschriftungen, Kameraflüge |
 | `js/extras.js` | vereinfachte Ergänzungen (Ohr, Mandeln, Nebenhöhlen, Luftwege, Stimmlippen) |
 | `js/ear3d.js`, `models/ear/` | Ohrmodell mit eingebranntem Licht und der Ablauf Paukenröhrchen; erzeugt mit `scripts/ear/` |
-| `js/procedures.js`, `js/texts.js` | Animationen der fünf Eingriffe und ihre Texte |
+| `js/mouth3d.js`, `js/nose3d.js`, `js/larynx3d.js` | Eingriffe an Mandeln, Nase und Stimmlippen; Modelle `models/mund`, `mundq`, `nose`, `nosein`, `sag`, `lar`, `larc`, erzeugt mit `scripts/anatomy/` |
+| `js/baked.js`, `js/tools.js` | Laden und Material der Modelle mit eingebranntem Licht; Instrumente |
+| `js/procedures.js`, `js/texts.js` | Ablaufsteuerung der fünf Eingriffe und ihre Texte |
 | `js/names.js`, `js/labels.js`, `js/i18n.js` | Strukturnamen, Beschriftungen der Animationen und Oberflächentexte in fünf Sprachen |
 | `js/intent.js`, `js/claude.js`, `js/config.js` | Freitext-Erkennung, Claude-Anbindung, Einstellungen |
 | `js/tts.js` | Vorlesen |

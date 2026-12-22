@@ -213,7 +213,7 @@ export function buildEar(s) {
 }
 
 // ---- Schall und Luft ---------------------------------------------------------------------------------------------------
-class Stream {                                          // Teilchen mit weichem Hof entlang einer Kurve (Block-mm)
+export class Stream {                                          // Teilchen mit weichem Hof entlang einer Kurve (Block-mm)
   constructor(B, pts, n, color, size) {
     this.c = new THREE.CatmullRomCurve3(pts); this.items = []; this.speed = 0.2; this.visible = true;
     const c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d"), q = g.createRadialGradient(32, 32, 0, 32, 32, 32); q.addColorStop(0, "rgba(255,255,255,1)"); q.addColorStop(0.25, "rgba(255,255,255,0.85)"); q.addColorStop(0.5, "rgba(255,255,255,0.28)"); q.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = q; g.fillRect(0, 0, 64, 64);

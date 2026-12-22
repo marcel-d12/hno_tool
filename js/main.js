@@ -62,6 +62,7 @@ function applyLang() {
   document.title = t("title", L); $("title").textContent = t("title", L);
   $("prompt").placeholder = t("placeholder", L); $("prompt").setAttribute("aria-label", t("hint", L));
   $("send").textContent = t("send", L);
+  if (state.hint) $("status").textContent = t("hint", L);
   $("h-proc").textContent = t("procedures", L); $("h-view").textContent = t("view", L); $("h-cut").textContent = t("cut", L); $("cutpos").setAttribute("aria-label", t("cutPos", L));
   $("level").children[0].textContent = t("patient", L); $("level").children[1].textContent = t("medical", L);
   for (const b of $("level").children) b.classList.toggle("on", b.dataset.level === state.level);
@@ -136,7 +137,7 @@ function renderChips() {
 }
 
 // ---- Karte ----------------------------------------------------------------
-function setStatus(text, busy = false) { $("status").textContent = text || ""; $("status").classList.toggle("busy", busy); }
+function setStatus(text, busy = false) { state.hint = false; $("status").textContent = text || ""; $("status").classList.toggle("busy", busy); }
 
 // Flächen, die Beschriftungen meiden (Layoutmaße, unabhängig von laufenden Einblendungen)
 viewer.labelAvoid = () => [$("panel"), $("card"), $("scope")].filter((el) => !el.hidden && el.offsetWidth)
@@ -405,7 +406,7 @@ viewer.load("./models/", (p) => { $("loader-bar").style.width = Math.round(p * 1
   addExtras(viewer, real); applyView(); if (window.__hno) window.__hno.real = real;
   loadFace("./models/").then((face) => { if (!face) return; viewer.scene.add(face); viewer.face = face; viewer.apply(true); });
   $("loader").classList.add("gone");
-  setStatus(t("hint", state.lang));
+  setStatus(t("hint", state.lang)); state.hint = true;
   window.ready = true;
   loadEar().catch(() => { /* beim Start des Eingriffs wird es erneut versucht */ });
 }).catch((e) => { $("loader-text").textContent = "Fehler beim Laden: " + e.message; });
