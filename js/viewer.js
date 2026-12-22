@@ -147,6 +147,7 @@ export class Viewer {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.0;
     this.renderer.localClippingEnabled = true;
+    this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;       // nur das Mikroskoplicht wirft Schatten
     this.scene = new THREE.Scene();
     const pm = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -477,11 +478,10 @@ export class Viewer {
     if (!this.labels.length) return;
     const w = this.canvas.clientWidth, h = this.canvas.clientHeight;
     const k = Math.min(1, Math.max(0.55, w / 1000));
-    const v = new THREE.Vector3();
+    const v = new THREE.Vector3(), placed = [], avoid = (this.labelAvoid && this.labelAvoid()) || [];
     for (const L of this.labels) {
       v.copy(typeof L.at === "function" ? L.at() : L.at).project(this.camera);
       const ax = (v.x * 0.5 + 0.5) * w, ay = (-v.y * 0.5 + 0.5) * h;
-      const avoid = this.labelAvoid || [];
       // Punkte außerhalb des Bildes oder unter Bedienfeld/Karte bekommen keine Beschriftung
       const ok = v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05 && !avoid.some((r) => ax > r.left && ax < r.right && ay > r.top && ay < r.bottom);
       L.el.style.display = ok ? "" : "none";
@@ -495,6 +495,19 @@ export class Viewer {
         const dyOut = ay < (r.top + r.bottom) / 2 ? r.top - 8 - bh / 2 - by : r.bottom + 8 + bh / 2 - by;
         if (Math.abs(dyOut) < Math.abs(dxOut) && by + dyOut > 64 && by + dyOut < h - 10) by += dyOut; else bx += dxOut;
       }
+      // immer noch verdeckt oder auf einem anderen Textfeld: nächste freie Stelle suchen
+      const free = (x, y) => x - bw / 2 >= 6 && x + bw / 2 <= w - 6 && y - bh / 2 >= 58 && y + bh / 2 <= h - 8
+        && !avoid.some((r) => x + bw / 2 > r.left - 4 && x - bw / 2 < r.right + 4 && y + bh / 2 > r.top - 4 && y - bh / 2 < r.bottom + 4)
+        && !placed.some((r) => Math.abs(x - r.x) < (bw + r.w) / 2 + 4 && Math.abs(y - r.y) < (bh + r.h) / 2 + 4);
+      if (!free(bx, by)) {
+        let best = null, bd = 1e9;
+        for (let i = -8; i <= 8; i++) for (let j = -6; j <= 6; j++) {
+          const x = Math.max(8 + bw / 2, Math.min(w - 8 - bw / 2, bx + j * 32)), y = by + i * 14, d = Math.hypot((x - bx) * 0.8, y - by);
+          if (d < bd && free(x, y)) { bd = d; best = [x, y]; }
+        }
+        if (best) [bx, by] = best;
+      }
+      placed.push({ x: bx, y: by, w: bw, h: bh });
       // Linie endet am Rand des Textfelds
       const ddx = bx - ax, ddy = by - ay;
       const tEdge = Math.min(Math.abs(ddx) > 1 ? (bw / 2) / Math.abs(ddx) : 9, Math.abs(ddy) > 1 ? (bh / 2) / Math.abs(ddy) : 9, 1);

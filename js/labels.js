@@ -5,6 +5,7 @@ const L = {
   earCanal: { p: ["Gehörgang", "Ear canal", "قناة الأذن", "Слуховий прохід", "Слуховой проход"], m: ["Äußerer Gehörgang", "External auditory canal"] },
   eardrum: { p: ["Trommelfell", "Eardrum", "طبلة الأذن", "Барабанна перетинка", "Барабанная перепонка"], m: ["Membrana tympanica", "Tympanic membrane"] },
   ossicles: { p: ["Gehörknöchelchen", "Hearing bones", "عظيمات السمع", "Слухові кісточки", "Слуховые косточки"], m: ["Ossicula auditus", "Ossicles"] },
+  malleusHandle: { p: ["Hammergriff", "Hammer bone", "مقبض المطرقة", "Ручка молоточка", "Рукоятка молоточка"], m: ["Manubrium mallei", "Manubrium of malleus"] },
   cochlea: { p: ["Hörschnecke", "Cochlea (inner ear)", "القوقعة", "Завитка", "Улитка"], m: ["Cochlea", "Cochlea"] },
   middleEar: { p: ["Mittelohr (mit Luft gefüllt)", "Middle ear (filled with air)", "الأذن الوسطى (مملوءة بالهواء)", "Середнє вухо (з повітрям)", "Среднее ухо (с воздухом)"], m: ["Paukenhöhle", "Tympanic cavity"] },
   tube: { p: ["Ohrtrompete (Belüftung)", "Eustachian tube (ventilation)", "قناة استاكيوس (التهوية)", "Слухова труба (вентиляція)", "Слуховая труба (вентиляция)"], m: ["Tuba auditiva", "Eustachian tube"] },
@@ -12,7 +13,7 @@ const L = {
   fluid: { p: ["Flüssigkeit hinter dem Trommelfell", "Fluid behind the eardrum", "سائل خلف طبلة الأذن", "Рідина за перетинкою", "Жидкость за перепонкой"], m: ["Paukenerguss", "Middle ear effusion"] },
   tubeBlocked: { p: ["Ohrtrompete zugeschwollen", "Eustachian tube swollen shut", "قناة استاكيوس مسدودة", "Слухова труба набрякла", "Слуховая труба отекла"], m: ["Tubenbelüftungsstörung", "Eustachian tube dysfunction"] },
   grommet: { p: ["Paukenröhrchen", "Ear tube (grommet)", "أنبوب التهوية", "Вентиляційна трубочка", "Вентиляционная трубочка"], m: ["Paukenröhrchen", "Tympanostomy tube"] },
-  tubeOut: { p: ["Nach Monaten fällt das Röhrchen von selbst heraus, das Loch schließt sich", "After some months the tube falls out by itself and the hole closes", "بعد أشهر يسقط الأنبوب من تلقاء نفسه ويلتئم الثقب", "За кілька місяців трубочка випадає сама, отвір закривається", "Через несколько месяцев трубочка выпадает сама, отверстие закрывается"], m: ["Spontane Extrusion, Trommelfell verschließt sich", "Spontaneous extrusion, the perforation closes"] },
+  tubeOut: { p: ["Röhrchen fällt von selbst heraus", "The tube falls out by itself", "يسقط الأنبوب من تلقاء نفسه", "Трубочка випадає сама", "Трубочка выпадает сама"], m: ["Spontane Extrusion", "Spontaneous extrusion"] },
   speculum: { p: ["Ohrtrichter", "Ear speculum", "قمع الأذن", "Вушна лійка", "Ушная воронка"], m: ["Ohrtrichter", "Ear speculum"] },
   airIn: { p: ["Luft gelangt ins Mittelohr", "Air reaches the middle ear", "الهواء يدخل الأذن الوسطى", "Повітря потрапляє в середнє вухо", "Воздух попадает в среднее ухо"] },
   // Mund und Rachen

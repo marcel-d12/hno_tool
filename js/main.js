@@ -1,6 +1,7 @@
 // Oberfläche: verbindet 3D-Ansicht, Eingriffe, Freitext, Sprachen und Vorlesen.
 import * as THREE from "three";
 import { Viewer, GROUPS } from "./viewer.js";
+import { loadEar } from "./ear3d.js";
 import { addExtras, loadReal, loadFace, EXTRA_SETS } from "./extras.js";
 import { Player, PROCEDURES } from "./procedures.js";
 import { PROC_TEXT } from "./texts.js";
@@ -137,18 +138,26 @@ function renderChips() {
 // ---- Karte ----------------------------------------------------------------
 function setStatus(text, busy = false) { $("status").textContent = text || ""; $("status").classList.toggle("busy", busy); }
 
+// Flächen, die Beschriftungen meiden (Layoutmaße, unabhängig von laufenden Einblendungen)
+viewer.labelAvoid = () => [$("panel"), $("card"), $("scope")].filter((el) => !el.hidden && el.offsetWidth)
+  .map((el) => ({ left: el.offsetLeft, top: el.offsetTop, right: el.offsetLeft + el.offsetWidth, bottom: el.offsetTop + el.offsetHeight }));
+
 // Modell in die freie Fläche zwischen Bedienfeld und Karte rücken
 function layoutStage() {
-  const W = window.innerWidth, H = window.innerHeight;
+  const W = window.innerWidth, H = window.innerHeight, sc0 = $("scope"), narrow = window.matchMedia("(max-width: 860px)").matches;
+  const pr = $("panel").getBoundingClientRect(), cr = $("card").getBoundingClientRect(), tight = !narrow && cr.width && pr.width && cr.left - pr.right < 420 && document.dir !== "rtl";   // wenig Platz zwischen den Karten
   { // großes Mikroskopbild (während des Eingriffs): auf breiten Bildschirmen in die freie Fläche über der Karte
     const sc = $("scope"), card = $("card"), st = sc.style;
     st.left = st.top = st.bottom = st.width = st.insetInlineStart = "";
-    if (sc.classList.contains("big") && !card.hidden && !window.matchMedia("(max-width: 860px)").matches) {
+    if (sc.classList.contains("big") && !card.hidden && !narrow && !tight) {
       const r = card.getBoundingClientRect(), w = Math.max(150, Math.min(330, r.width, r.top - 56 - 58));
       st.insetInlineStart = "auto"; st.left = `${r.left + (r.width - w) / 2}px`; st.top = "56px"; st.bottom = "auto"; st.width = `${w}px`;
     }
   }
-  viewer.labelAvoid = [$("panel"), $("card"), $("scope")].filter((el) => !el.hidden).map((el) => el.getBoundingClientRect()).filter((r) => r.width);
+  if ((tight || !sc0.classList.contains("big")) && !sc0.hidden && !narrow) {   // kleines Nebenbild: neben das Bedienfeld, wenn es darunter nicht mehr passt
+    const p = $("panel").getBoundingClientRect(), rtl = document.dir === "rtl";
+    if (p.width && p.bottom > H - 34 - sc0.offsetHeight - 8) sc0.style.insetInlineStart = `${(rtl ? W - p.left : p.right) + 12}px`;
+  }
   if (window.matchMedia("(max-width: 860px)").matches) {
     // Handy/Tablet hochkant: Modell mittig in die freie Fläche zwischen Kopfleiste und Karte, Nebenbild unten rechts in diese Fläche
     const card = $("card"), sc = $("scope"), on = !card.hidden;
@@ -162,7 +171,6 @@ function layoutStage() {
     }
     viewer.viewAspect = null;
     viewer.setShift(fx, Math.max(0, ((top + bottom) / 2 - H / 2) / -H));
-    viewer.labelAvoid = [$("panel"), card, sc].filter((el) => !el.hidden).map((el) => el.getBoundingClientRect()).filter((r) => r.width);
     return;
   }
   let lo = 0, hi = W;
@@ -171,6 +179,12 @@ function layoutStage() {
     const r = el.getBoundingClientRect();
     if (!r.width) continue;
     if ((r.left + r.right) / 2 < W / 2) lo = Math.max(lo, r.right); else hi = Math.min(hi, r.left);
+  }
+  const card = $("card");
+  if (tight) {   // schmaler Querformat-Bildschirm: Modell über der Karte statt daneben
+    const top = card.getBoundingClientRect().top;
+    viewer.viewAspect = (W - lo) / H * 0.8;
+    return viewer.setShift(((lo + W) / 2 - W / 2) / W, Math.max(0, Math.min(0.22, (H / 2 - (56 + top) / 2) / H)));
   }
   viewer.viewAspect = (hi - lo) / H;
   viewer.setShift(((lo + hi) / 2 - W / 2) / W, 0);
@@ -283,6 +297,12 @@ player.onStep = (proc, step, side) => {
   speakStep();
 };
 
+// Das Ohrmodell lädt im Hintergrund; ist es beim Start eines Eingriffs noch nicht da, erscheint die Ladeanzeige
+player.onLoading = (on, failed) => {
+  $("loader").classList.toggle("gone", !on && !failed); $("loader-bar").style.width = "100%";
+  if (failed) { $("loader-text").textContent = t("loadFailed", state.lang); setTimeout(() => { $("loader").classList.add("gone"); $("loader-text").textContent = t("loading", state.lang); clearAll({}); }, 3500); }
+};
+
 function speakStep() {
   const c = state.card;
   if (!c || c.kind !== "proc") return;
@@ -387,4 +407,5 @@ viewer.load("./models/", (p) => { $("loader-bar").style.width = Math.round(p * 1
   $("loader").classList.add("gone");
   setStatus(t("hint", state.lang));
   window.ready = true;
+  loadEar().catch(() => { /* beim Start des Eingriffs wird es erneut versucht */ });
 }).catch((e) => { $("loader-text").textContent = "Fehler beim Laden: " + e.message; });

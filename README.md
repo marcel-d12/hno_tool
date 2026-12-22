@@ -66,7 +66,7 @@ keine Patientendaten einzugeben.
 
 ## Grenzen
 
-- Mittel- und Innenohr, Mandeln, Nebenhöhlen, Luftwege, Stimmlippen und die Nasenscheidewand sind vereinfacht
+- Mandeln, Nebenhöhlen, Luftwege, Stimmlippen und die Nasenscheidewand sind vereinfacht
   modelliert (in der App als „Vereinfachte Darstellung“ markiert). Lage und Größe folgen der Anatomie, die Form nicht
   im Detail.
 - Die Haut ist im Datensatz nur eine dünne Hülle. Die Weichteilfläche im Querschnitt wird deshalb aus der Hautform
@@ -83,6 +83,7 @@ keine Patientendaten einzugeben.
 | `index.html`, `css/app.css` | Oberfläche |
 | `js/viewer.js` | 3D-Ansicht, Materialien, Querschnitte mit gefüllten Schnittflächen, Beschriftungen, Kameraflüge |
 | `js/extras.js` | vereinfachte Ergänzungen (Ohr, Mandeln, Nebenhöhlen, Luftwege, Stimmlippen) |
+| `js/ear3d.js`, `models/ear/` | Ohrmodell mit eingebranntem Licht und der Ablauf Paukenröhrchen; erzeugt mit `scripts/ear/` |
 | `js/procedures.js`, `js/texts.js` | Animationen der fünf Eingriffe und ihre Texte |
 | `js/names.js`, `js/labels.js`, `js/i18n.js` | Strukturnamen, Beschriftungen der Animationen und Oberflächentexte in fünf Sprachen |
 | `js/intent.js`, `js/claude.js`, `js/config.js` | Freitext-Erkennung, Claude-Anbindung, Einstellungen |
