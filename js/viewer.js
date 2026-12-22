@@ -282,17 +282,18 @@ export class Viewer {
     if (!on || !el) return;
     const hole = el.querySelector(".hole") || el, r = hole.getBoundingClientRect(), c = this.canvas.getBoundingClientRect();
     if (r.width < 8) return;
-    const x = r.left - c.left, y = c.bottom - r.bottom, R = this.renderer, cam = cfg.camera;
+    const q = this.canvas.clientWidth / c.width;          // Bild ist beim Blick ins Okular kurz verkleinert
+    const w = r.width * q, h = r.height * q, x = (r.left - c.left) * q, y = (c.bottom - r.bottom) * q, R = this.renderer, cam = cfg.camera;
     cam.aspect = r.width / r.height; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
     const kp = this.keyLight.position.clone(), kt = this.keyLight.target.position.clone(), fi = this.fillLight.intensity;
     this.keyLight.position.copy(cam.position).add(new THREE.Vector3(0.002, 0.003, 0).applyQuaternion(cam.quaternion));
     this.keyLight.target.position.copy(cfg.target); this.keyLight.target.updateMatrixWorld(); this.fillLight.intensity = fi * 0.4;
     cfg.before && cfg.before();
     const old = new THREE.Color(); R.getClearColor(old); const oa = R.getClearAlpha();
-    R.setScissorTest(true); R.setViewport(x, y, r.width, r.height); R.setScissor(x, y, r.width, r.height);
+    R.setScissorTest(true); R.setViewport(x, y, w, h); R.setScissor(x, y, w, h);
     R.setClearColor(cfg.background ?? 0x1c0d0e, 1);
     R.render(this.scene, cam);
-    R.setClearColor(old, oa); R.setScissorTest(false); R.setViewport(0, 0, c.width, c.height);
+    R.setClearColor(old, oa); R.setScissorTest(false); R.setViewport(0, 0, this.canvas.clientWidth, this.canvas.clientHeight);
     cfg.after && cfg.after();
     this.keyLight.position.copy(kp); this.keyLight.target.position.copy(kt); this.keyLight.target.updateMatrixWorld(); this.fillLight.intensity = fi;
   }

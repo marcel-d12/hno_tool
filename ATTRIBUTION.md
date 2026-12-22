@@ -27,8 +27,9 @@ Umrechnung der Achsen, starre Verschiebung, Drehung und Skalierung (Faktor 0,86)
 Modells, Quantisierung auf 16 Bit, rechte Seite durch Spiegeln. Die Datei `models/real.json` ist damit eine Bearbeitung
 von Z-Anatomy und steht ebenfalls unter CC BY-SA 4.0 (Namensnennung, Weitergabe unter gleichen Bedingungen).
 
-Trommelfell, Gehörgang, Paukenhöhle, Ohrtrompete, Mandeln, Nebenhöhlen, Stimmlippen und die Nasenscheidewand der
-Animation sind eigene vereinfachte Geometrie (`js/extras.js`).
+Trommelfell, Gehörgang und Paukenhöhle (`models/ear`) sowie die Schnittmodelle für Nase, Nebenhöhlen, Mund, Rachen und
+Kehlkopf (`models/nose`, `nosein`, `sag`, `mund`, `mundq`, `lar`, `larc`) sind eigene, schematische Geometrie
+(`scripts/ear`, `scripts/anatomy`). `models/ear` enthält zusätzlich Teile aus Z-Anatomy (CC BY-SA 4.0) und dem Kopfscan (CC BY 3.0).
 
 ## Software
 

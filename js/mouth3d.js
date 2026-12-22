@@ -36,7 +36,7 @@ export const tonsillectomy = {
     const v = ctx.viewer, P = (ctx.P = { time: 0 });
     P.sag = buildSag(v.scene); P.sag.part("SEPTM", { coat: 0.6 }); P.sag.part("TONS", SHEEN);
     // offener Mund
-    const R = (P.R = rig(v.scene, V(0, 16, 0))); P.body = mesh("mund", "B", "B", SHEEN); R.B.add(P.body);
+    const R = (P.R = rig(v.scene, V(0, 16, 0))); P.body = mesh("mund", "B", "B", { ...SHEEN, env: 0.17 }); R.B.add(P.body);
     R.B.add(new THREE.Mesh(new THREE.SphereGeometry(420, 24, 16), new THREE.MeshBasicMaterial({ color: 0x050303, side: THREE.BackSide })));
     P.gag = mouthGag(); R.B.add(P.gag);
     // Punkte auf der Oberfläche suchen (Blick von vorn), damit Schnitt und Instrumente genau aufliegen
@@ -65,13 +65,13 @@ export const tonsillectomy = {
     const near = step === 2, tg = P.R.at(0, near ? -3.5 : -4, near ? 14 : 22); return { target: tg, dir: V(0, -0.02, 1), distance: near ? 0.128 : 0.158, cut: true, wide: 1.2 };
   },
   labels(ctx, step) {
-    const P = ctx.P, S = (x, y, z = 0.2) => P.sag.R.at(x, y, z), A = (x, y, z) => P.R.at(x, y, z), uv = { at: A(0, 1, 9), key: "uvula", dx: 0, dy: -190 };
+    const P = ctx.P, S = (x, y, z = 0.2) => P.sag.R.at(x, y, z), A = (x, y, z) => P.R.at(x, y, z), uv = { at: A(0, 1, 9), key: "uvula", dx: -50, dy: -120 };
     if (step === 0) return [{ at: S(50, 54), key: "palate", dx: 60, dy: -190 }, { at: S(46, 30), key: "tongue", dx: 150, dy: 130 }, { at: S(4.4, 43), key: "uvula", dx: -170, dy: -110 }, { at: S(10, 33, -9), key: "tonsil", dx: -190, dy: 10, hot: true }, { at: S(2, 8, -3), key: "throat", dx: -150, dy: 120 }, { at: S(60, 82, -4), key: "nasalCavity", dx: 110, dy: -130 }];
     const at = (i) => () => P.T[i].m.localToWorld(V(P.T[i].s * 12.5, -2, 5));
     if (step === 1) return [uv, { at: at(1), key: "tonsilSwollen", dx: -210, dy: -30, hot: true }, { at: at(0), key: "tonsilSwollen", dx: 210, dy: -30, hot: true }, { at: P.R.B.localToWorld(P.T[1].pts[6].clone()), key: "archFront", dx: -170, dy: -130 }, { at: A(2, -9, -11), key: "throatBack", dx: 150, dy: 160 }];
     const bed = (i) => P.R.B.localToWorld(P.T[i].spots[1].clone());
     if (step === 2) return [uv, { at: A(5, -17, 38), key: "tongueBlade", dx: 200, dy: 110 }, { at: at(0), key: "tonsilGrasp", dx: 210, dy: -60, hot: true, when: [0.02, 0.13] }, { at: P.R.B.localToWorld(P.T[0].pts[8].clone()), key: "archIncision", dx: 210, dy: -60, hot: true, when: [0.13, 0.26] },
-      { at: bed(0), key: "tonsilDissect", dx: 210, dy: -60, hot: true, when: [0.26, 0.46] }, { at: bed(0), key: "bleedStop", dx: 210, dy: -60, hot: true, when: [0.46, 0.6] }, { at: at(1), key: "otherSide", dx: -210, dy: -60, hot: true, when: [0.6, 0.86] }];
+      { at: bed(0), key: "tonsilDissect", dx: 210, dy: -60, hot: true, when: [0.26, 0.445] }, { at: at(0), key: "tonsilRemove", dx: 210, dy: -60, hot: true, when: [0.445, 0.52] }, { at: bed(0), key: "bleedStop", dx: 210, dy: -60, hot: true, when: [0.52, 0.6] }, { at: at(1), key: "otherSide", dx: -210, dy: -60, hot: true, when: [0.6, 0.86] }];
     return [uv, { at: bed(1), key: "fibrin", dx: -210, dy: -40, hot: true, when: [0, 0.5] }, { at: bed(1), key: "healed", dx: -210, dy: -40, hot: true, when: [0.5, 2] }, { at: bed(0), key: "woundBed", dx: 210, dy: -40, when: [0, 0.5] }];
   },
   update(ctx, step, t, dt) {
@@ -87,7 +87,7 @@ export const tonsillectomy = {
       // Mandel im Mund: zur Mitte ziehen, von oben nach unten auslösen, durch die Mundöffnung herausnehmen
       const off = V(-s * (1.6 * pull + 3.2 * lift), 0.6 * lift, 1.2 * pull + 5.5 * lift);
       if (out > 0) off.lerp(V(-s * 8, 5, 34), Math.min(1, out / 0.35)).lerp(V(s * 14, -46, 165), Math.max(0, (out - 0.35) / 0.65));
-      o.piv.position.copy(o.q).add(off); o.piv.rotation.set(0.45 * lift, 0, s * (0.05 * pull + 0.5 * lift)); o.piv.scale.setScalar(f); o.piv.visible = out < 0.999; uniforms(o.m).uIll.value = infl;
+      o.piv.position.copy(o.q).add(off); o.piv.rotation.set(0.45 * lift, 0, s * (0.05 * pull + 0.5 * lift)); o.piv.scale.setScalar(f); o.piv.visible = out < 0.999; uniforms(o.m).uIll.value = infl; uniforms(o.m).uGain.value = 1 + 0.9 * lift;
       u.piv.position.copy(u.q).add(V(-s * (1.8 * pull + 3.4 * lift) - s * 6 * Math.min(1, out * 3), -1.5 * pull - 6 * lift - 130 * out, 1.5 * lift + 34 * out)); u.piv.rotation.set(0, 0, -s * 0.4 * lift); u.piv.scale.set(f, f, 1); u.piv.visible = out < 0.999; uniforms(u.m).uIll.value = infl;
       // Wundbett: roh, dann weißlicher Belag, dann neue Schleimhaut
       o.bed.visible = (lift > 0.01 || step === 3) && heal < 0.995; o.bed.position.x = s * 1.6 * heal; uniforms(o.bed).uIll.value = step === 3 ? 1 : 0;

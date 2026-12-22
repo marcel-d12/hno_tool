@@ -155,9 +155,10 @@ export const septoplasty = {
 
 // ---- schwarze Blende um das Endoskopbild; folgt der Kamera --------------------------------------------------------------
 export function eyeRing(scene) {
-  const m = new THREE.Mesh(new THREE.RingGeometry(1, 9, 96, 1), new THREE.MeshBasicMaterial({ color: 0x060405, side: THREE.DoubleSide, depthTest: false, toneMapped: false })); m.renderOrder = 5000; m.visible = false; m.frustumCulled = false; scene.add(m);
-  return { m, follow(cam, frac = 0.47, cx = 0, cy = 0) {                 // frac: Radius als Anteil der Bildhöhe
-    const d = cam.near * 3, h = 2 * d * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)); m.position.set(cx * h, cy * h, -d).applyQuaternion(cam.quaternion).add(cam.position); m.quaternion.copy(cam.quaternion); m.scale.setScalar(h * frac); m.visible = true; } };
+  const m = new THREE.Mesh(new THREE.RingGeometry(1, 9, 96, 1), new THREE.MeshBasicMaterial({ color: 0x060405, transparent: true, side: THREE.DoubleSide, depthTest: false, toneMapped: false })); m.renderOrder = 5000; m.visible = false; m.frustumCulled = false; scene.add(m);
+  let f = 0.47; const p = new THREE.Vector3(), q = new THREE.Vector3();      // Lage erst beim Zeichnen bestimmen, damit die Blende auch im Kameraflug sitzt
+  m.onBeforeRender = (r, sc, cam) => { const d = cam.near * 3, h = 2 * d * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)); p.set(0, 0, -d).applyQuaternion(cam.quaternion).add(cam.position); m.matrixWorld.compose(p, cam.quaternion, q.setScalar(h * f)); };
+  return { m, follow(frac = 0.47) { f = frac; m.visible = true; } };       // frac: Radius als Anteil der Bildhöhe
 }
 // Wulst oder Tropfen mit unregelmäßiger Oberfläche
 export function lump(r, seed = 1, sq = [1, 1, 1], rough = 0.12) {
@@ -243,7 +244,7 @@ export const fess = {
     P.pus.visible = pus > 0.02; P.pus.geometry.setDrawRange(0, Math.floor(P.pus.userData.n * pus / 6 / 14) * 6 * 14);
     P.nat.visible = step === 0; P.op.visible = step === 3; P.airIn.visible = step === 3 && t > 0.25; for (const a of [P.nat, P.op, P.airIn]) a.update(dt);
     const micro = step === 2; if (micro && P.shown !== step) document.dispatchEvent(new CustomEvent("hno:scope", { detail: { kind: "endo", title: "noseEndoIntro", sub: "fessIntroSub" } })); P.shown = step; P.mT = micro ? (P.mT || 0) + dt : 0; dark(micro);
-    P.endo(micro); if (micro) P.ring.follow(v.camera, 0.47);
+    P.endo(micro); if (micro) P.ring.follow();
     v.inset = v.fly ? (micro ? null : v.inset && v.inset !== P.sec ? v.inset : null) : micro ? (P.mT > 3.3 || t > 0.08 ? P.sec : null) : P.view;
   },
 };

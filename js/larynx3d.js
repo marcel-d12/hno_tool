@@ -44,7 +44,7 @@ export const vocal = {
   view(ctx, step) {
     const P = ctx.P;
     if (step === 0) return { target: P.sag.R.at(26, 4, 0), dir: V(-1, 0.10, 0.22), distance: 0.235 };
-    const tg = P.T.at(0, 2, step === 2 ? 0.2 : 0.8), p = P.T.at(0, step === 2 ? 72 : 84, -4); return { target: tg, dir: p.sub(tg), distance: step === 2 ? 0.068 : 0.082, cut: true };
+    const tg = P.T.at(0, 2, step === 2 ? 0.2 : 0.8), p = P.T.at(0, step === 2 ? 60 : 70, -4); return { target: tg, dir: p.sub(tg), distance: step === 2 ? 0.056 : 0.068, cut: true };
   },
   labels(ctx, step) {
     const P = ctx.P, S = (x, y, z = 0.2) => P.sag.R.at(x, y, z), T = (x, y, z) => P.T.at(x, y, z);
@@ -75,7 +75,7 @@ export const vocal = {
       if (t > 0.28 && t < 0.64) { rodAt(R, sc, [base.x - 1.15, base.y + 0.7, base.z + 1.4 - 2.0 * seg(t, 0.38, 0.56)], F2, inOut(t, 0.28, 0.36, 0.57, 0.64)); snip(sc, t > 0.36 && t < 0.57 ? 0.5 + 0.5 * Math.sin(P.time * 6) : 0.4); sc.userData.on = true; }
     }
     P.air.visible = !top; P.air.update(dt); P.down.visible = top && step !== 2 && open > 0.5; P.down.update(dt);
-    P.show(P.main); if (top) P.ring.follow(v.camera, 0.47);
+    P.show(P.main); if (top) P.ring.follow();
     v.inset = v.fly ? (top ? null : v.inset === P.top ? v.inset : null) : !top ? P.top : P.topT > 3.3 || t > 0.08 ? Object.assign(P.sec, { big: step === 2 }) : null;
   },
 };
