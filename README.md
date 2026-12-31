@@ -18,7 +18,7 @@ Lizenz: Code [MIT](LICENSE), 3D-Modelle siehe [ATTRIBUTION.md](ATTRIBUTION.md)
 ![Eingriff „Mandelentfernung“, Schritt 1 von 4](docs/eingriff.jpg)
 
 Ein Browser-Tool, mit dem HNO-Ärztinnen und -Ärzte Patienten zeigen, was bei ihrer Erkrankung und ihrem Eingriff passiert:
-ein 3D-Kopf aus einzeln benannten Strukturen, fünf animierte Standardeingriffe, freie Texteingabe, Patienten- und
+ein 3D-Kopf aus einzeln benannten Strukturen, zehn animierte Standardeingriffe, freie Texteingabe, Patienten- und
 Fachsprache, fünf Sprachen und Vorlesen. Proof of Concept, kein Medizinprodukt.
 
 ## Starten
@@ -43,7 +43,7 @@ zu kopieren. Alle Pfade sind relativ.
 - **Darstellung:** Muskeln mit Faserverlauf und Sehnen, Knochen mit Körnung und vorberechneter Tiefenschattierung,
   die Haut als Glaskontur, weicher Auslauf am Hals. Ansichten: Anatomie, Skelett, Haut.
 - **Freie Eingabe:** „Zeig mir den Kehldeckel“ fliegt zur Struktur, färbt sie ein und blendet den Rest aus.
-- **Eingriffe:** Paukenröhrchen, Mandelentfernung, Nasenscheidewand, Nasennebenhöhlen, Stimmlippenpolyp. Je vier
+- **Eingriffe:** Paukenröhrchen, Mandelentfernung, Nasenscheidewand, Nasennebenhöhlen, Stimmlippenpolyp, Trommelfellverschluss (Tympanoplastik), Steigbügelersatz (Stapesplastik), Rachenmandel (Adenotomie), Nasenmuscheln, Luftröhrenschnitt. Je vier
   Schritte: Normalzustand, Erkrankung, Eingriff, danach. Dabei werden Schichten abgetragen statt geschnitten: Verdeckendes blendet aus,
   Knochen bleiben als Glaskontur, Hohlräume zeigen ihre Innenwand. Jeder Schritt ist direkt am Modell beschriftet. Ein Satz wie „Der Patient bekommt links ein Paukenröhrchen“
   startet die passende Animation.
@@ -85,8 +85,9 @@ keine Patientendaten einzugeben.
 | `js/extras.js` | vereinfachte Ergänzungen (Ohr, Mandeln, Nebenhöhlen, Luftwege, Stimmlippen) |
 | `js/ear3d.js`, `models/ear/` | Ohrmodell mit eingebranntem Licht und der Ablauf Paukenröhrchen; erzeugt mit `scripts/ear/` |
 | `js/mouth3d.js`, `js/nose3d.js`, `js/larynx3d.js` | Eingriffe an Mandeln, Nase und Stimmlippen; Modelle `models/mund`, `mundq`, `nose`, `nosein`, `sag`, `lar`, `larc`, erzeugt mit `scripts/anatomy/` |
+| `js/earmore3d.js`, `js/airway3d.js`, `js/texts-more.js` | fünf ergänzte Eingriffe auf den vorhandenen Modellen: Tympanoplastik und Stapesplastik (Ohr), Adenotomie, Nasenmuscheln und Tracheotomie, dazu ihre Texte |
 | `js/baked.js`, `js/tools.js` | Laden und Material der Modelle mit eingebranntem Licht; Instrumente |
-| `js/procedures.js`, `js/texts.js` | Ablaufsteuerung der fünf Eingriffe und ihre Texte |
+| `js/procedures.js`, `js/texts.js` | Ablaufsteuerung der zehn Eingriffe und ihre Texte |
 | `js/names.js`, `js/labels.js`, `js/i18n.js` | Strukturnamen, Beschriftungen der Animationen und Oberflächentexte in fünf Sprachen |
 | `js/intent.js`, `js/claude.js`, `js/config.js` | Freitext-Erkennung, Claude-Anbindung, Einstellungen |
 | `js/tts.js` | Vorlesen |

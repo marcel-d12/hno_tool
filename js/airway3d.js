@@ -18,7 +18,7 @@ function noise(x, y, z) {
 }
 // Rachenmandel: gefurchtes Polster am Rachendach, an der Schnittebene glatt abgeschnitten. Ursprung am Dach.
 function adenoid() {
-  const g = new THREE.SphereGeometry(1, 120, 90), p = g.attributes.position, col = [], c = new THREE.Color(), a = new THREE.Color(0xc4655c), b = new THREE.Color(0xe39a8c), d = new THREE.Color(0x7c2c2a), cut = new THREE.Color(0xdf9d90), rim = new THREE.Color(0xb9544d);
+  const g = new THREE.SphereGeometry(1, 120, 90), p = g.attributes.position, col = [], c = new THREE.Color(), a = new THREE.Color(0xc4655c), b = new THREE.Color(0xe88c7e), d = new THREE.Color(0x7c2c2a), cut = new THREE.Color(0xe07d70), rim = new THREE.Color(0xb9544d);
   for (let i = 0; i < p.count; i++) {
     let x = p.getX(i), y = p.getY(i), z = p.getZ(i); const n = noise(x * 3 + 5, y * 3, z * 3), fur = Math.exp(-((Math.sin(z * 7.5 + 1.2 * n + x * 0.8) / 0.33) ** 2)) * clamp01(0.6 - y);
     const k = 1 + 0.10 * (n - 0.5) - 0.13 * fur; if (y > 0.35) y = 0.35 + (y - 0.35) * 0.35; x *= 9.8 * k * (1 + 0.10 * y); y *= 7.8 * k; z = -1.5 + z * 9.5 * k;
@@ -30,8 +30,8 @@ function adenoid() {
 }
 // ödematöses Polster (Luftweg am Kehlkopf): blasse, glasige Schleimhaut, an der Schnittebene flach
 function swollen(seed) {
-  const g = new THREE.SphereGeometry(1, 72, 54), p = g.attributes.position, col = [], c = new THREE.Color(), a = new THREE.Color(0xe9a598), b = new THREE.Color(0xd4776c), rim = new THREE.Color(0xb8463f);
-  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1 + 0.2 * (noise(x * 1.6 + seed, y * 1.6 + 7, 2) - 0.5), r = Math.hypot(x, y), flat = z > 0; p.setXYZ(i, x * k, y * k, flat ? 0 : z * k); c.copy(a).lerp(b, clamp01(noise(x * 4 + seed, y * 4, 3) * 1.3 - 0.25)); if (flat) c.lerp(rim, clamp01((r - 0.8) * 6)); else c.lerp(rim, 0.35).multiplyScalar(0.8); col.push(c.r, c.g, c.b); }
+  const g = new THREE.SphereGeometry(1, 72, 54), p = g.attributes.position, col = [], c = new THREE.Color(), a = new THREE.Color(0xe5796d), b = new THREE.Color(0xd9655b), rim = new THREE.Color(0xc4483f);
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1 + 0.2 * (noise(x * 1.6 + seed, y * 1.6 + 7, 2) - 0.5), r = Math.hypot(x, y), flat = z > 0; p.setXYZ(i, x * k, y * k, flat ? 0 : z * k); c.copy(a).lerp(b, clamp01(noise(x * 4 + seed, y * 4, 3) * 1.3 - 0.25)); if (flat) c.lerp(rim, clamp01((r - 0.86) * 5)); else c.lerp(rim, 0.35).multiplyScalar(0.8); col.push(c.r, c.g, c.b); }
   g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); return new THREE.Mesh(g, fleshy({ clearcoat: 0.9 }));
 }
 // Stab entlang einer Kurve, der sich vorschieben lässt: set(k) zeigt den Anteil 0..k ab dem Griff
@@ -136,7 +136,7 @@ export const tracheostomy = {
     P.block = [[11.6, -11, 5.6, 8.4], [2.2, -12.5, 5.2, 8.8], [1.4, -1, 3.6, 6.2]].map(([x, y, a, b]) => { const m = swollen(x + y); m.position.set(x, y, 0); m.userData.s = [a, b, 7]; B.add(m); return m; });
     // Zugang durch Haut und Luftröhrenwand: dunkler Kanal auf der Schnittfläche mit feuchtem Rand
     P.hole = new THREE.Group(); P.hole.position.set(14.6, -43, 0.32); { const g = new THREE.PlaneGeometry(13, 2, 60, 24), p = g.attributes.position, col = [], c = new THREE.Color(), e1 = new THREE.Color(0xcf6a5e), e2 = new THREE.Color(0x93372f), e3 = new THREE.Color(0x52191a);
-      for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), h = (3.3 + 0.35 * noise(x * 0.9, y > 0 ? 3 : 8, 1)) * (1 + 0.10 * clamp01((Math.abs(x) - 5) / 1.5)), k = Math.abs(y); c.copy(e3).lerp(e2, clamp01(k * 1.35)).lerp(e1, clamp01((k - 0.72) * 4.5)); c.multiplyScalar(0.92 + 0.16 * noise(x * 2, y * 4, 5)); p.setXYZ(i, x, y * h, 0.12 * k); col.push(c.r, c.g, c.b); }
+      for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), h = (2.75 + 0.3 * noise(x * 0.9, y > 0 ? 3 : 8, 1)) * (1 + 0.10 * clamp01((Math.abs(x) - 5) / 1.5)), k = Math.abs(y); c.copy(e3).lerp(e2, clamp01(k * 1.35)).lerp(e1, clamp01((k - 0.72) * 4.5)); c.multiplyScalar(0.92 + 0.16 * noise(x * 2, y * 4, 5)); p.setXYZ(i, x, y * h, 0.12 * k); col.push(c.r, c.g, c.b); }
       g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); P.hole.add(new THREE.Mesh(g, fleshy())); } B.add(P.hole);
     // Kanüle: gebogenes Rohr mit Halteplatte, Innenrohr und Ballon
     P.can = new THREE.Group(); const cp = new THREE.CatmullRomCurve3([V(27, -41.4, 3.2), V(20, -42.6, 3.2), V(12, -43.6, 3.0), V(6, -46, 2.6), V(3.2, -50, 2.2), V(2.2, -54.5, 1.8)]), pvc = new THREE.MeshPhysicalMaterial({ color: 0xe8eef0, roughness: 0.22, clearcoat: 1, envMapIntensity: 0.8, side: THREE.DoubleSide });
@@ -160,7 +160,7 @@ export const tracheostomy = {
     const bl = step === 1 ? seg(t, 0.05, 0.4) : step > 1 ? 1 : 0; for (const m of P.block) { m.visible = bl > 0.02; const s = m.userData.s; m.scale.set(s[0] * bl, s[1] * bl, s[2] * bl); m.position.z = 0.3; }
     const cut = step === 2 ? seg(t, 0.1, 0.26) : step === 3 ? 1 : 0, open = step === 2 ? 0.35 * cut + 0.65 * seg(t, 0.34, 0.5) : cut, inn = step === 2 ? seg(t, 0.58, 0.82) : step === 3 ? 1 : 0;
     P.hole.visible = cut > 0.01; const len = step === 2 ? 0.55 * cut + 0.45 * seg(t, 0.36, 0.48) : 1; P.hole.scale.set(len, Math.max(0.05, open), 1); P.hole.position.x = 14.6 + 6.4 * (1 - len);
-    P.can.visible = step === 3 || (step === 2 && t > 0.56); const e = 1 - inn; P.can.position.set(30 * e, 5 * e + 6 * Math.sin(Math.PI * inn) * 0.4, 6 * e); P.can.rotation.z = 0; P.can.scale.setScalar(1);
+    P.can.visible = step === 3 || (step === 2 && t > 0.56); const e = 1 - inn; P.can.position.set(30 * e, 0.9 + 5 * e + 6 * Math.sin(Math.PI * inn) * 0.4, 6 * e); P.can.rotation.z = 0; P.can.scale.setScalar(1);
     const cf = step === 2 ? seg(t, 0.86, 0.96) : 1; P.cuff.scale.set(5.6 * Math.max(0.5, cf), 3.4, 5.2 * Math.max(0.5, cf));
     if (step === 2) {
       if (t > 0.03 && t < 0.34) rodAt(R, P.knife, [mix(20, 13.5, cut), -43 + 1.2 * Math.sin(P.time * 5) * (cut > 0 && cut < 1 ? 1 : 0), 1.0], [95, -10, 60], inOut(t, 0.03, 0.1, 0.28, 0.34));

@@ -48,7 +48,8 @@ select { padding: 0 12px; font-weight: 600; font-size: 14px; }
 .chips button { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 8px 12px; font-size: 14px; font-weight: 600; text-align: start; }
 .chips button:hover { border-color: var(--accent); }
 .chips button.on { background: var(--accent-soft); border-color: var(--accent); color: #0b4f4a; }
-#procs button { display: flex; align-items: center; gap: 8px; width: 100%; border-radius: 12px; padding: 10px 12px; }
+#procs button { display: flex; align-items: center; gap: 8px; width: 100%; border-radius: 12px; padding: 8px 12px; }
+@media (max-height: 900px) and (min-width: 861px) { #procs { gap: 4px; } #procs button { padding: 5px 10px; font-size: 13.5px; } #panel h2 { margin-block: 10px 6px; } }
 #procs button::before { content: "▶"; font-size: 11px; color: var(--accent); }
 [dir="rtl"] #procs button::before { content: "◀"; }
 .toggles button { color: var(--muted); }
@@ -168,6 +169,9 @@ body.dark .brand, body.dark #foot { color: #ece7df; }
 }
 
 @media (max-width: 420px) {
+  #card .dots { gap: 4px; min-width: 0; }
+  #card .dots i { width: auto; max-width: 26px; flex: 1 1 0; }
+  #card #next { padding-inline: 14px; }
   select { max-width: 104px; padding: 0 8px; }
   .tools { gap: 6px; }
   #send { padding: 0 12px; }
