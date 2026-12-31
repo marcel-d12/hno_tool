@@ -6,8 +6,10 @@ import { grommet } from "./ear3d.js";
 import { tonsillectomy } from "./mouth3d.js";
 import { septoplasty, fess } from "./nose3d.js";
 import { vocal } from "./larynx3d.js";
+import { adenoidectomy, turbinoplasty, tracheostomy } from "./airway3d.js";
+import { tympanoplasty, stapes } from "./earmore3d.js";
 
-export const PROCEDURES = [grommet, tonsillectomy, septoplasty, fess, vocal];
+export const PROCEDURES = [grommet, tympanoplasty, stapes, adenoidectomy, tonsillectomy, septoplasty, turbinoplasty, fess, vocal, tracheostomy];
 
 // ---------------------------------------------------------------------------
 // Abspielen

@@ -57,7 +57,7 @@ class Slab {                                               // senkrechte Platte 
 const Y0 = 5.5, Y1 = 27, DEV = 3.0;
 const bump = (y) => Math.exp(-(((y - 15.5) / 6.2) ** 2)) - 0.28 * Math.exp(-(((y - 30) / 4.5) ** 2));
 const bend = (y, z) => DEV * bump(y) * (0.45 + 0.55 * Math.exp(-((z / 20) ** 2)));
-function buildSeptum() {
+export function buildSeptum() {
   const G = new THREE.Group(), w = white(), mt = mucosaTexture();
   const low = new Slab(w, -0.4, Y0, 0xe6d7b6, 0xf3e9cf), mid = new Slab(w, Y0, Y1, 0xbdd0d6, 0xdfe9ea), top = new Slab(w, Y1, 46.6, 0xe6d7b6, 0xf3e9cf), ml = new Slab(mt, -0.4, 46.6, 0xffffff, 0xf0c0b4), mr = new Slab(mt, -0.4, 46.6, 0xffffff, 0xf0c0b4);
   for (const s of [low, mid, top, ml, mr]) G.add(s.mesh);
@@ -79,7 +79,7 @@ function buildSeptum() {
 }
 // ---- gemeinsamer Aufbau ------------------------------------------------------------------------------------------------
 const O = V(0, 1.562, 0.05);
-function buildNose(scene) {
+export function buildNose(scene) {
   const R = rig(scene, O), A = mesh("nose", "A", "A", { rough: 0.42, coat: 0.5, env: 0.32 }), Bm = mesh("nose", "B", "B", { rough: 0.42, coat: 0.55, env: 0.3 }), ul = mesh("nose", "UNCL", "B"), ur = mesh("nose", "UNCR", "B");
   R.B.add(A, Bm, ul, ur); const U = [A, Bm].map((m) => m.material.userData.u);
   return { R, unc: { 1: ul, [-1]: ur }, ill(k, side = 0, mm = 0.9) { for (const u of U) { u.uIll.value = k; u.uSwell.value = k * mm; u.uSide.value = side; } for (const s of [1, -1]) { const u = (s > 0 ? ul : ur).material.userData.u; u.uIll.value = side && side !== s ? 0 : k; } } };

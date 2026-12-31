@@ -1,3 +1,4 @@
+import { MORE_TEXT } from "./texts-more.js";
 // Texte der Eingriffe: je Schritt Patientensprache (p) und Fachsprache (m) in fünf Sprachen.
 // Inhaltlich bewusst allgemein gehalten; ersetzt kein Aufklärungsgespräch.
 export const PROC_TEXT = {
@@ -284,3 +285,4 @@ export const PROC_TEXT = {
     ],
   },
 };
+Object.assign(PROC_TEXT, MORE_TEXT);

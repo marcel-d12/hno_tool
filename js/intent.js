@@ -6,11 +6,16 @@ const norm = (s) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,
 
 // Stichwörter der Eingriffe (alle Sprachen, bereits normalisiert bzw. als Wortanfang)
 const PROC_KEYS = {
+  tympanoplasty: ["tympanoplastik", "myringoplastik", "trommelfell verschl", "loch im trommelfell", "trommelfellperforation", "trommelfelldefekt", "tympanoplasty", "myringoplasty", "hole in the eardrum", "perforated eardrum", "ثقب الطبلة", "راب الطبلة", "тимпанопласт", "мирингопласт", "мірингопласт"],
+  stapes: ["stapesplastik", "stapes op", "otosklerose", "steigbugel", "stapedotomie", "stapes surgery", "stapedotomy", "stapedectomy", "otosclerosis", "تصلب الاذن", "отосклероз", "стапедопласт", "стапедотом"],
+  adenoidectomy: ["rachenmandel", "adenotomie", "adenoide", "polypen", "nasenpolypen beim kind", "adenoid", "اللحمية", "لحمية", "аденоид", "аденоїд", "аденотом"],
+  turbinoplasty: ["nasenmuschel", "muschelkappung", "conchotomie", "turbinoplastik", "turbinate", "turbinoplasty", "المحارات", "القرين", "носовые раковин", "носові раковин", "носовых раковин", "носових раковин", "турбинопласт", "турбінопласт", "конхотом"],
+  tracheostomy: ["luftrohrenschnitt", "tracheotomie", "tracheostoma", "trachealkanule", "tracheostomy", "tracheotomy", "فغر الرغامى", "شق القصبة", "трахеотом", "трахеостом"],
   grommet: ["paukenrohr", "paukendrain", "parazentese", "paukenerguss", "rohrchen", "roehrchen", "grommet", "ear tube", "tympanostomy", "myringotomy", "glue ear", "أنبوب", "انبوب", "بضع الطبلة", "шунтуван", "шунтирован", "парацентез", "трубк", "трубочк"],
   tonsillectomy: ["mandelentfern", "mandel-op", "mandeloperation", "mandeln entfern", "mandeln raus", "tonsillektomie", "tonsillectomy", "tonsil removal", "tonsils out", "tonsils removed", "استئصال اللوز", "اللوزتين", "тонзилектом", "тонзиллэктом", "видалення мигдал", "удаление миндал"],
   septoplasty: ["septumplastik", "nasenscheidewand-op", "scheidewand begradig", "scheidewand-op", "nasenscheidewandbegradigung", "septumdeviation", "septoplasty", "deviated septum", "septum surgery", "الحاجز الأنفي", "انحراف الحاجز", "септопласт", "перегородк"],
   fess: ["nebenhohlen op", "nebenhohlenoperation", "nnh op", "fess", "kieferhohlen-op", "sinus surgery", "sinusitis", "nebenhohlenentzundung", "الجيوب", "синусит", "гаймор", "операція на пазух", "операция на пазух"],
-  vocal: ["stimmlippen", "stimmband-op", "stimmbandpolyp", "polyp", "mikrolaryngoskopie", "heiser", "vocal fold surgery", "vocal cord polyp", "microlaryngoscopy", "hoarse", "الطيتين الصوتيتين", "سليلة", "الحبال الصوتية", "поліп", "полип", "мікроларингоскоп", "микроларингоскоп", "голосов"],
+  vocal: ["stimmlippen", "stimmband-op", "stimmbandpolyp", "mikrolaryngoskopie", "heiser", "vocal fold surgery", "vocal cord polyp", "microlaryngoscopy", "hoarse", "الطيتين الصوتيتين", "سليلة", "الحبال الصوتية", "поліп", "полип", "мікроларингоскоп", "микроларингоскоп", "голосов"],
 };
 // Wörter, die auf einen Eingriff (statt nur auf die Struktur) hindeuten
 const PROC_HINT = /bekommt|\braus\b|mussen|herausnehm|удал|видал|operation|\bop\b|eingriff|entfern|surgery|procedure|removal|gets|getting|عملية|إجراء|операц|втручан|вмешател|видален|удален/;
@@ -100,7 +105,7 @@ const SCHEMA = {
   required: ["action", "procedure", "structures", "region", "side", "explanation"],
   properties: {
     action: { type: "string", enum: ["procedure", "structures", "region", "answer", "none"] },
-    procedure: { type: ["string", "null"], enum: ["grommet", "tonsillectomy", "septoplasty", "fess", "vocal", null] },
+    procedure: { type: ["string", "null"], enum: ["grommet", "tonsillectomy", "septoplasty", "fess", "vocal", "tympanoplasty", "stapes", "adenoidectomy", "turbinoplasty", "tracheostomy", null] },
     structures: { type: "array", items: { type: "string" } },
     region: { type: ["string", "null"], enum: ["ear", "sinuses", "tonsils", "@muscle", "@bone", "@larynx", "@nose", "@eye", "@throat", "teeth", null] },
     side: { type: ["string", "null"], enum: ["L", "R", null] },
@@ -116,6 +121,11 @@ Vorbereitete Animationen (action "procedure"):
 - septoplasty: Begradigung der Nasenscheidewand, Septumplastik
 - fess: Nasennebenhöhlen-OP, chronische Sinusitis
 - vocal: Stimmlippenpolyp, Mikrolaryngoskopie
+- tympanoplasty: Loch im Trommelfell verschließen, Tympanoplastik
+- stapes: Steigbügel ersetzen, Otosklerose
+- adenoidectomy: Rachenmandel oder "Polypen" beim Kind entfernen, Adenotomie
+- turbinoplasty: untere Nasenmuscheln verkleinern
+- tracheostomy: Luftröhrenschnitt, Tracheotomie, Trachealkanüle
 
 Regionen (action "region"): ear (Mittel- und Innenohr), sinuses (Nebenhöhlen), tonsils (Mandeln), @muscle, @bone, @larynx, @nose, @eye, @throat, teeth.
 

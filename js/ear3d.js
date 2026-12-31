@@ -91,7 +91,7 @@ if (uAmt > 0.001) {
     base = mix(base, vec3(0.42, 0.045, 0.04), 0.9 * exp(-pow(max(dist, 0.0) / 0.055, 1.4)));
     base = mix(base, base * vec3(1.0, 0.62, 0.58), 0.7 * exp(-pow(max(dist, 0.0) / 0.32, 1.6)));
   }
-  float h = length(q); if (uHole > 0.0) { if (h < uHole) discard; base = mix(base, base * vec3(0.95, 0.55, 0.5), 0.6 * exp(-pow((h - uHole) / 0.5, 2.0))); }
+  float h = length(q); if (uHole > 0.9) { float an = atan(q.y, q.x); h += 0.10 * sin(an * 3.0 + 0.7) + 0.05 * sin(an * 7.0); } if (uHole > 0.0) { if (h < uHole) discard; base = mix(base, base * vec3(0.95, 0.55, 0.5), 0.6 * exp(-pow((h - uHole) / 0.5, 2.0))); }
   if (uHeal > 0.0) base = mix(base, vec3(0.80, 0.70, 0.64), uHeal * 0.6 * exp(-pow(h / 0.6, 2.0)));
 }
 diffuseColor.rgb *= pow(base, vec3(1.0 + 0.45 * (1.0 - uAmt))) * 0.94;
@@ -222,7 +222,7 @@ export class Stream {                                          // Teilchen mit w
   }
   update(dt) { for (const m of this.items) { const d = m.userData; d.u = (d.u + dt * this.speed) % 1; m.visible = this.visible; if (!this.visible) continue; m.position.copy(this.c.getPoint(d.u)); m.position.y += d.r; m.position.z += d.r * 0.5; m.scale.setScalar(d.s); m.material.opacity = 0.95 * Math.min(1, d.u * 8, (1 - d.u) * 8); } }
 }
-class Sound {                                           // Druckwellen: durchscheinende gewölbte Fronten, die in den Gehörgang laufen
+export class Sound {                                           // Druckwellen: durchscheinende gewölbte Fronten, die in den Gehörgang laufen
   constructor(B, pts, radii, n) {
     this.c = new THREE.CatmullRomCurve3(pts); this.radii = radii; this.items = []; this.strength = 1; this.speed = 0.13; this.col = new THREE.Color(0x5b9fe8);
     const g = new THREE.SphereGeometry(1.35, 48, 12, 0, Math.PI * 2, 0, 0.84); g.translate(0, -0.9, 0); g.rotateX(Math.PI / 2);
@@ -350,3 +350,4 @@ export const grommet = {
     P.air.visible = step >= 3 && leave < 0.05 && !micro; P.air.update(dt); P.drain.visible = (step === 0 || step >= 3) && pinch < 0.45; P.drain.update(dt);
   },
 };
+export const earData = () => data;
